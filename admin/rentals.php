@@ -1,5 +1,6 @@
 <?php
 include 'header.php';
+require_once 'includes/bank_config.php';
 $conn->query("
     UPDATE rentals
     SET status = 'overdue',
@@ -791,6 +792,8 @@ $openAdd=isset($_GET['add']);
 <form method="post" id="statusForm"><input type="hidden" name="rental_id" id="status_rental_id"><input type="hidden" name="status_action" id="status_action"><input type="hidden" name="deposit_method" id="status_deposit_method"></form>
 <script>
 const costumes=<?= json_encode($costumeArray,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES) ?>;
+// Shop bank config for VietQR
+const shopBankConfig = <?= json_encode(get_shop_bank_config(), JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES) ?>;
 let itemIndex=0;
 function costumeOptions(selected=''){return '<option value="">Chọn trang phục</option>'+costumes.map(c=>{const code=c.code||('SP'+String(c.id).padStart(4,'0'));const name=c.name||'';const size=c.size||'';return `<option value="${c.id}" ${String(selected)===String(c.id)?'selected':''}>${code} · ${escapeHtml(name)} · Size ${escapeHtml(size)}</option>`;}).join('');}
 function addRentalItem(item=null){
@@ -845,8 +848,11 @@ const total = Math.max(0, rentalAmt - discount) + late + damage;
     const code='PT'+String(r.id).padStart(5,'0'); const content='TATTOAN_'+code;
     if(method==='bank'){
       if(qrArea) qrArea.style.display='block';
-      const bank='MB', acc='0000000000', accName=encodeURIComponent('LUMIDRESS');
-      const qr='https://img.vietqr.io/image/'+bank+'-'+acc+'-compact2.png?amount='+encodeURIComponent(Math.round(settle))+'&addInfo='+encodeURIComponent(content)+'&accountName='+accName;
+      // Sử dụng cấu hình ngân hàng shop từ admin/shop_bank.php
+      const bank = shopBankConfig?.bank_code || 'MB';
+      const acc = shopBankConfig?.account_number || '0000000000';
+      const accName = encodeURIComponent(shopBankConfig?.account_name || 'LUMIDRESS');
+      const qr = `https://img.vietqr.io/image/${bank}-${acc}-compact2.png?amount=${encodeURIComponent(Math.round(settle))}&addInfo=${encodeURIComponent(content)}&accountName=${accName}`;
       const img=document.getElementById('tattoan_qr_img'); if(img) img.src=qr;
       const c=document.getElementById('tattoan_qr_content'); if(c) c.textContent=content;
       const a=document.getElementById('tattoan_qr_amount'); if(a) a.textContent=fmtVnd(settle);
@@ -916,9 +922,11 @@ async function openQrDeposit(id){
   const r=data.rental; const code='PT'+String(r.id).padStart(5,'0'); const phone=String(r.phone||'').replace(/\D+/g,'') || String(r.customer_id||'');
   const depositAmt=Math.max(0, Number(r.deposit_amount||0) - Number(r.deposit_paid||0));
   const content='COC_'+code+'_'+phone;
-  // VietQR ảnh (cấu hình tĩnh; có thể thay bằng STK thật của cửa hàng)
-  const bank='MB'; const acc='0000000000'; const accName=encodeURIComponent('LUMIDRESS');
-  const qr='https://img.vietqr.io/image/'+bank+'-'+acc+'-compact2.png?amount='+encodeURIComponent(Math.round(depositAmt))+'&addInfo='+encodeURIComponent(content)+'&accountName='+accName;
+  // VietQR ảnh - sử dụng cấu hình ngân hàng shop từ admin/shop_bank.php
+  const bank = shopBankConfig?.bank_code || 'MB';
+  const acc = shopBankConfig?.account_number || '0000000000';
+  const accName = encodeURIComponent(shopBankConfig?.account_name || 'LUMIDRESS');
+  const qr = `https://img.vietqr.io/image/${bank}-${acc}-compact2.png?amount=${encodeURIComponent(Math.round(depositAmt))}&addInfo=${encodeURIComponent(content)}&accountName=${accName}`;
   document.getElementById('qr_deposit_meta').textContent=code+' · '+(r.fullname||'')+' · '+(r.phone||'');
   document.getElementById('qr_deposit_img').src=qr;
   document.getElementById('qr_deposit_content').textContent=content;

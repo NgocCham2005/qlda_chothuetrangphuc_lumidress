@@ -1,5 +1,6 @@
 <?php
 require_once '../customer_auth.php';
+require_once '../includes/bank_config.php';
 if (!customer_logged_in()) { header('Location: login.php?redirect=checkout.php'); exit; }
 $customerId = (int)($_SESSION['customer_id'] ?? 0);
 $cart = $_SESSION['cart'] ?? [];
@@ -101,7 +102,7 @@ if($pending){
 $pageTitle='Chi tiết đơn thuê – Lumi Dress';
 include 'header.php';
 $qrContent = $depositTxn!=='' ? ($depositTxn.'|AMOUNT='.((int)$depositTotal)) : '';
-$qrUrl = $qrContent!=='' ? ('https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=' . urlencode($qrContent)) : '';
+$qrUrl = $qrContent!=='' ? build_vietqr_url($qrContent, (int)$depositTotal) : '';
 ?>
 <section class="section" style="background:linear-gradient(180deg,#faf8ff 0%,#fff 45%);">
   <div class="container">

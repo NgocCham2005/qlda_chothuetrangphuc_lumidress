@@ -4,13 +4,14 @@ require_once '../config.php';
 if(!isset($_SESSION['admin'])){header('Location: login.php');exit;}
 $currentPage=strtolower(basename($_SERVER['PHP_SELF']));
 $pageTitles=[
-'index.php'=>'Tổng quan',
-'costumes.php'=>'Quản lý trang phục',
-'categories.php'=>'Danh mục',
-'customers.php'=>'Khách hàng',
-'rentals.php'=>'Phiếu thuê',
-'payments.php'=>'Thanh toán',
-'schedule.php'=>'Lịch thuê'
+ 'index.php'=>'Tổng quan',
+ 'costumes.php'=>'Quản lý trang phục',
+ 'categories.php'=>'Danh mục',
+ 'customers.php'=>'Khách hàng',
+ 'rentals.php'=>'Phiếu thuê',
+ 'payments.php'=>'Thanh toán',
+ 'schedule.php'=>'Lịch thuê',
+ 'shop_bank.php'=>'Ngân hàng'
 ];
 $pageTitle=$pageTitles[$currentPage]??'Quản trị Lumi Dress';
 ?>
@@ -40,6 +41,7 @@ $pageTitle=$pageTitles[$currentPage]??'Quản trị Lumi Dress';
 <a class="<?= $currentPage==='categories.php'?'active':'' ?>" href="categories.php"><i class="fas fa-layer-group"></i><span>Danh mục</span></a>
 <a class="<?= $currentPage==='customers.php'?'active':'' ?>" href="customers.php"><i class="fas fa-users"></i><span>Khách hàng</span></a>
 <a class="<?= $currentPage==='payments.php'?'active':'' ?>" href="payments.php"><i class="fas fa-wallet"></i><span>Thanh toán</span></a>
+<a class="<?= $currentPage==='shop_bank.php'?'active':'' ?>" href="shop_bank.php"><i class="fas fa-university"></i><span>gân hàng</span></a>
 </nav>
 <div class="sidebar-user">
 <div class="sidebar-avatar"><i class="fas fa-user-shield"></i></div>
