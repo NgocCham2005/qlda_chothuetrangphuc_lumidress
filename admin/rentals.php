@@ -76,13 +76,53 @@ if (isset($_POST['cancel_request_action'])) {
 
         if ($action === 'approve') {
 
-            // Đồng ý hủy phiếu thuê
+            $infoStmt = $conn->prepare("
+                SELECT r.*,
+                       COALESCE((
+                           SELECT SUM(amount) FROM payments
+                           WHERE rental_id = r.id
+                             AND payment_type = 'deposit'
+                             AND status IN ('completed', 'paid', 'refunded')
+                       ), 0) AS actual_deposit_paid
+                FROM rentals r
+                WHERE r.id = ?
+                FOR UPDATE
+            ");
+            $infoStmt->bind_param('i', $id);
+            $infoStmt->execute();
+            $rInfo = $infoStmt->get_result()->fetch_assoc();
+
+            $depPaid = max((float)($rInfo['deposit_paid'] ?? 0), (float)($rInfo['actual_deposit_paid'] ?? 0));
+            $refundCalc = function_exists('calculate_cancel_refund')
+                ? calculate_cancel_refund($rInfo, $depPaid)
+                : ['refund_amount' => 0, 'policy_text' => ''];
+            $refundAmount = (float)$refundCalc['refund_amount'];
+
+            // Ghi nhận giao dịch hoàn cọc vào lịch sử thanh toán nếu số tiền hoàn > 0
+            if ($refundAmount > 0) {
+                $rentalCode = 'PT' . str_pad((string)$id, 5, '0', STR_PAD_LEFT);
+                $txn = 'HOANCOC_' . $rentalCode;
+                $pnote = 'HOAN_COC_HUY_THUE: ' . $refundCalc['policy_text'];
+
+                $insPay = $conn->prepare("
+                    INSERT INTO payments (rental_id, amount, payment_type, payment_method, transaction_code, status, paid_at, refunded_at, note)
+                    VALUES (?, ?, 'refund', 'bank', ?, 'refunded', NOW(), NOW(), ?)
+                ");
+                $insPay->bind_param('idss', $id, $refundAmount, $txn, $pnote);
+                $insPay->execute();
+            }
+
+            // Chuyển trạng thái về Đã hủy và đưa số tiền trên danh sách về 0
             $update = $conn->prepare("
                 UPDATE rentals
                 SET status = 'cancelled',
                     cancelled_at = NOW(),
                     cancel_request_status = 'approved',
                     cancel_processed_at = NOW(),
+                    refund_amount = ?,
+                    final_amount = 0,
+                    paid_amount = 0,
+                    deposit_paid = 0,
                     updated_at = NOW()
                 WHERE id = ?
                   AND cancel_requested_at IS NOT NULL
@@ -93,16 +133,15 @@ if (isset($_POST['cancel_request_action'])) {
                 throw new Exception($conn->error);
             }
 
-            $update->bind_param('i', $id);
+            $update->bind_param('di', $refundAmount, $id);
             $update->execute();
 
             if ($update->affected_rows !== 1) {
-                throw new Exception(
-                    'Không thể xác nhận hủy phiếu.'
-                );
+                throw new Exception('Không thể xác nhận hủy phiếu.');
             }
 
             $message = 'Đã duyệt yêu cầu hủy phiếu thuê.';
+
 
         } elseif ($action === 'reject') {
 
@@ -737,7 +776,7 @@ $openAdd=isset($_GET['add']);
 </select><button class="filter-submit">Lọc</button><?php endif; ?>
 <a class="filter-submit"
    href="rentals.php?cancel_requests=1"
-   style="background:#fff0e1;color:#b36a2d;font-siz">
+   style="background:#fff0e1;color:#b36a2d;font-size:14px;">
     <i class="fas fa-ban"></i>
     Yêu cầu hủy thuê
 </a>
@@ -759,25 +798,24 @@ $openAdd=isset($_GET['add']);
             <?= htmlspecialchars($row['cancel_reason'] ?? '') ?>
         </small>
     </div>
-    <form method="POST" style="display:inline-flex;gap:6px;justify-content:flex-end;">
-        <input type="hidden" name="rental_id" value="<?= (int)$row['id'] ?>">
-        <button type="submit"
-                name="cancel_request_action"
-                value="approve"
+    <div style="display:inline-flex;gap:6px;justify-content:flex-end;">
+        <button type="button"
                 class="icon-btn success"
-                title="Duyệt hủy"
-                onclick="return confirm('Đồng ý hủy phiếu thuê này?')">
+                onclick="viewRental(<?= (int)$row['id'] ?>)"
+                title="Xem chi tiết, tính hoàn cọc & duyệt hủy">
             <i class="fas fa-check"></i>
         </button>
-        <button type="submit"
-                name="cancel_request_action"
-                value="reject"
-                class="icon-btn danger"
-                title="Từ chối hủy"
-                onclick="return confirm('Từ chối yêu cầu hủy này?')">
-            <i class="fas fa-times"></i>
-        </button>
-    </form>
+        <form method="POST" style="display:inline;">
+            <input type="hidden" name="rental_id" value="<?= (int)$row['id'] ?>">
+            <button type="submit"
+                    name="cancel_request_action"
+                    value="reject"
+                    class="icon-btn danger"
+                    title="Từ chối hủy">
+                <i class="fas fa-times"></i>
+            </button>
+        </form>
+    </div>
 <?php else: ?>
     <button class="icon-btn" onclick="viewRental(<?= $row['id'] ?>)" title="Chi tiết"><i class="fas fa-eye"></i></button>
     <?php if($row['status']==='pending'):?>

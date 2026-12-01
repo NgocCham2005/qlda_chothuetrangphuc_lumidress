@@ -12,38 +12,22 @@ if(!$rental){
 }
 $stmt=$conn->prepare("SELECT ri.*,co.id AS code,co.name,co.image,co.color,co.rental_price FROM rental_items ri JOIN costumes co ON co.id=ri.costume_id WHERE ri.rental_id=? ORDER BY ri.id");
 $stmt->bind_param('i',$id);$stmt->execute();$items=$stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-// đồng bộ tiền cọc đã thu (server-side)
+
+// Đồng bộ tiền cọc đã thu
 $dpStmt=$conn->prepare("SELECT COALESCE(SUM(amount),0) s FROM payments WHERE rental_id=? AND payment_type='deposit' AND status IN ('completed','paid','refunded')");
 if($dpStmt){ $dpStmt->bind_param('i',$id); $dpStmt->execute(); $dp=(float)$dpStmt->get_result()->fetch_assoc()['s']; $rental['deposit_paid']=max((float)($rental['deposit_paid']??0),$dp); }
-$payments=[];
-// Lấy lịch sử thanh toán của phiếu thuê
-$payments = [];
 
 $pst = $conn->prepare("
-    SELECT
-        id,
-        amount,
-        payment_type,
-        payment_method,
-        transaction_code,
-        status,
-        paid_at,
-        refunded_at,
-        note
+    SELECT id, amount, payment_type, payment_method, transaction_code, status, paid_at, refunded_at, note
     FROM payments
     WHERE rental_id = ?
     ORDER BY id DESC
 ");
-
-if (!$pst) {
-    throw new Exception('Lỗi truy vấn lịch sử thanh toán: ' . $conn->error);
-}
-
 $pst->bind_param('i', $id);
 $pst->execute();
-
 $payments = $pst->get_result()->fetch_all(MYSQLI_ASSOC);
-$statusLabel=function_exists('rental_status_label_v2')?rental_status_label_v2($rental['status']):rental_status_label($rental['status']);
+
+$statusLabel = function_exists('rental_status_label_v2') ? rental_status_label_v2($rental['status']) : rental_status_label($rental['status']);
 $lateFee = (float)($rental['late_fee'] ?? 0);
 $damageFee = (float)($rental['damage_fee'] ?? 0);
 $refundAmt = (float)($rental['refund_amount'] ?? 0);
@@ -51,16 +35,9 @@ $extraAmt = (float)($rental['extra_due_amount'] ?? 0);
 $depositPaid = (float)($rental['deposit_paid'] ?? 0);
 $discount = (float)($rental['discount'] ?? 0);
 
-// Tiền thuê sau giảm giá
-$netRental = max(
-    0,
-    (float)$rental['rental_amount'] - $discount
-);
-
-// Tổng chi phí thực tế
+$netRental = max(0, (float)$rental['rental_amount'] - $discount);
 $tongThucTe = $netRental + $lateFee + $damageFee;
 
-// Tiền thuê đã thanh toán trước
 $paidStmt = $conn->prepare("
     SELECT COALESCE(SUM(amount), 0) AS paid
     FROM payments
@@ -68,17 +45,52 @@ $paidStmt = $conn->prepare("
       AND payment_type IN ('rental', 'extra')
       AND status IN ('completed', 'paid')
 ");
-
 $paidStmt->bind_param('i', $id);
 $paidStmt->execute();
-
 $rentalPaid = (float)$paidStmt->get_result()->fetch_assoc()['paid'];
-
-// Số tiền cần thu thêm hoặc hoàn
 $soQuyetToan = $tongThucTe - $rentalPaid - $depositPaid;
+
+// Kiểm tra có phải phiếu yêu cầu hủy hoặc đã hủy không
+$isPendingCancel = (
+    (!empty($rental['cancel_requested_at']) && ($rental['cancel_request_status'] ?? 'pending') === 'pending')
+    || (!empty($rental['cancel_requested_at']) && empty($rental['cancel_request_status']))
+);
+$isCancelFlow = ($isPendingCancel || !empty($rental['cancel_requested_at']) || $rental['status'] === 'cancelled');
+
+$cancelRefundInfo = null;
+if ($isCancelFlow) {
+    if (function_exists('calculate_cancel_refund')) {
+        $cancelRefundInfo = calculate_cancel_refund($rental, $depositPaid);
+    } else {
+        $receiveDate = date('Y-m-d', strtotime($rental['receive_date'] ?? 'now'));
+        $cancelDate = date('Y-m-d', strtotime($rental['cancel_requested_at'] ?? 'now'));
+        $daysDiff = max(0, (int)floor((strtotime($receiveDate) - strtotime($cancelDate)) / 86400));
+        if ($daysDiff >= 5) {
+            $rate = 1.0; $policyText = 'Hủy trước ngày nhận >= 5 ngày (Hoàn 100% cọc)';
+        } elseif ($daysDiff > 1) {
+            $rate = 0.5; $policyText = 'Hủy trước ngày nhận < 5 ngày (Hoàn 50% cọc)';
+        } else {
+            $rate = 0.0; $policyText = 'Hủy sát ngày nhận <= 1 ngày (Mất cọc)';
+        }
+        $cancelRefundInfo = [
+            'days_diff' => $daysDiff,
+            'percent' => (int)($rate * 100),
+            'deposit_paid' => $depositPaid,
+            'refund_amount' => round($depositPaid * $rate, -2),
+            'policy_text' => $policyText,
+        ];
+    }
+}
+
 if(!isset($_GET['html'])){
     header('Content-Type: application/json; charset=utf-8');
-    echo json_encode(['success'=>true,'rental'=>$rental,'items'=>$items,'payments'=>$payments],JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
+    echo json_encode([
+        'success' => true,
+        'rental' => $rental,
+        'items' => $items,
+        'payments' => $payments,
+        'cancel_refund' => $cancelRefundInfo
+    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
 }
 ?>
@@ -87,20 +99,13 @@ if(!isset($_GET['html'])){
 <div class="detail-title">
     <div>
         <span>Mã phiếu</span>
-        <h3>
-            PT<?= str_pad(
-                (string)$rental['id'],
-                5,
-                '0',
-                STR_PAD_LEFT
-            ) ?>
-        </h3>
+        <h3>PT<?= str_pad((string)$rental['id'], 5, '0', STR_PAD_LEFT) ?></h3>
     </div>
-
     <span class="status status-<?= htmlspecialchars($rental['status']) ?>">
-        <?= htmlspecialchars($statusLabel) ?>
+        <?= htmlspecialchars($isPendingCancel ? 'Yêu cầu hủy thuê' : $statusLabel) ?>
     </span>
 </div>
+
 <div class="detail-items">
 <?php foreach($items as $item):?>
 <article>
@@ -110,20 +115,67 @@ if(!isset($_GET['html'])){
 </article>
 <?php endforeach;?>
 </div>
-<div class="detail-money">
-<div><span>Tiền thuê</span><strong><?= format_price($rental['rental_amount']) ?>đ</strong></div>
-<div><span>Giảm giá</span><strong>-<?= format_price($rental['discount']) ?>đ</strong></div>
-<div><span>Tiền cọc yêu cầu</span><strong><?= format_price($rental['deposit_amount']) ?>đ</strong></div>
-<div><span>Tiền cọc đã thanh toán</span><strong class="text-success"><?= format_price($depositPaid) ?>đ</strong></div>
-<?php if($lateFee>0):?><div><span>Phí trả muộn</span><strong><?= format_price($lateFee) ?>đ</strong></div><?php endif;?>
-<?php if($damageFee>0):?><div><span>Phí hư hỏng</span><strong><?= format_price($damageFee) ?>đ</strong></div><?php endif;?>
-<?php if($extraAmt>0):?><div><span>Cần thu thêm</span><strong class="text-danger"><?= format_price($extraAmt) ?>đ</strong></div><?php endif;?>
-<?php if($refundAmt>0):?><div><span>Hoàn cọc lại</span><strong class="text-success"><?= format_price($refundAmt) ?>đ</strong></div><?php endif;?>
-<div class="total"><span>Tổng chi phí thực tế</span><strong><?= format_price($tongThucTe) ?>đ</strong></div>
-<div><span>So với cọc (quyết toán)</span><strong><?= $soQuyetToan>0?'+':'' ?><?= format_price($soQuyetToan) ?>đ</strong></div>
-<?php if($soQuyetToan>0): ?><div><span>Kịch bản A (THU_THEM)</span><strong class="text-danger">Cần thu thêm <?= format_price($extraAmt>0?$extraAmt:$soQuyetToan) ?>đ</strong></div><?php elseif($soQuyetToan<0): ?><div><span>Kịch bản B (HOAN_COC)</span><strong class="text-success">Cọc thừa <?= format_price($refundAmt>0?$refundAmt:abs($soQuyetToan)) ?>đ</strong></div><?php endif; ?>
-<div><span>Đã thanh toán</span><strong><?= format_price($rental['paid_amount']) ?>đ</strong></div>
-</div>
+
+<?php if ($isCancelFlow && $cancelRefundInfo !== null):
+    $refundMoney = ($rental['status'] === 'cancelled') ? $refundAmt : (float)$cancelRefundInfo['refund_amount'];
+    $rentalCode = 'PT' . str_pad((string)$rental['id'], 5, '0', STR_PAD_LEFT);
+    $txnCode = 'HOANCOC_' . $rentalCode;
+    $qrContent = 'LUMIDRESS|refund|' . $txnCode . '|AMOUNT=' . (int)$refundMoney . '|RENTAL=' . (int)$rental['id'];
+    $qrUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=' . urlencode($qrContent);
+?>
+    <!-- BẢNG TÍNH HOÀN CỌC KHI HỦY THUÊ (KHÔNG HIỆN CÁC KHOẢN THU THÊM/QUYẾT TOÁN TRẢ ĐỒ) -->
+    <div class="detail-money">
+        <div><span>Tiền thuê (đã hủy, không tính)</span><strong>0đ</strong></div>
+        <div><span>Tiền cọc yêu cầu</span><strong><?= format_price($rental['deposit_amount']) ?>đ</strong></div>
+        <div><span>Tiền cọc khách đã thanh toán</span><strong class="text-success"><?= format_price($depositPaid) ?>đ</strong></div>
+        <div><span>Báo hủy trước ngày nhận</span><strong><?= $cancelRefundInfo['days_diff'] ?> ngày (<?= $cancelRefundInfo['percent'] ?>%)</strong></div>
+        <div><span>Chính sách áp dụng</span><strong><?= htmlspecialchars($cancelRefundInfo['policy_text']) ?></strong></div>
+        <div class="total">
+            <span>Số tiền phải hoàn cọc cho khách</span>
+            <strong class="text-danger"><?= format_price($refundMoney) ?>đ</strong>
+        </div>
+    </div>
+
+    <div class="info-card" style="margin-top:12px;">
+        <h4>Thông tin hoàn cọc & QR chuyển khoản</h4>
+        <p style="margin:0 0 8px 0;font-size:13px;"><strong>Lý do khách hủy:</strong> <?= htmlspecialchars($rental['cancel_reason'] ?? 'Khách yêu cầu hủy thuê') ?></p>
+
+        <?php if ($refundMoney > 0): ?>
+            <div style="display:flex;gap:12px;align-items:center;margin-top:8px;padding:10px;border:1px dashed #d6c7ff;border-radius:10px;background:#faf8ff;">
+                <img src="<?= htmlspecialchars($qrUrl) ?>" alt="QR hoàn cọc" width="120" height="120" style="border-radius:8px;background:#fff;padding:4px;border:1px solid #eee;">
+                <div style="font-size:13px;color:#444;">
+                    <div style="font-weight:600;color:#4b2fb6;margin-bottom:4px;"><i class="fas fa-qrcode"></i> QR hoàn cọc cho khách</div>
+                    <div>Khách hàng: <strong><?= htmlspecialchars($rental['fullname']) ?></strong> · <strong><?= htmlspecialchars($rental['phone']) ?></strong></div>
+                    <div>Mã TT/nội dung: <strong><?= htmlspecialchars($txnCode) ?></strong></div>
+                    <div>Số tiền hoàn cọc: <strong class="text-danger"><?= format_price($refundMoney) ?>đ</strong></div>
+                    <div style="color:#777;font-size:12px;margin-top:4px;">Nhân viên quét QR để hoàn cọc, sau đó nhấn nút <strong>"Xác nhận duyệt hủy"</strong> bên phải.</div>
+                </div>
+            </div>
+        <?php else: ?>
+            <div style="padding:10px;border-radius:8px;background:#f8f9fa;font-size:13px;color:#555;">
+                Số tiền hoàn cọc là <strong>0đ</strong> (hủy &le; 1 ngày mất cọc hoặc khách chưa thanh toán cọc). Nhân viên có thể nhấn <strong>"Xác nhận duyệt hủy"</strong> ngay.
+            </div>
+        <?php endif; ?>
+    </div>
+
+<?php else: ?>
+    <!-- BẢNG TÍNH QUYẾT TOÁN CHO PHIẾU THUÊ THÔNG THƯỜNG / TRẢ ĐỒ -->
+    <div class="detail-money">
+        <div><span>Tiền thuê</span><strong><?= format_price($rental['rental_amount']) ?>đ</strong></div>
+        <div><span>Giảm giá</span><strong>-<?= format_price($rental['discount']) ?>đ</strong></div>
+        <div><span>Tiền cọc yêu cầu</span><strong><?= format_price($rental['deposit_amount']) ?>đ</strong></div>
+        <div><span>Tiền cọc đã thanh toán</span><strong class="text-success"><?= format_price($depositPaid) ?>đ</strong></div>
+        <?php if($lateFee>0):?><div><span>Phí trả muộn</span><strong><?= format_price($lateFee) ?>đ</strong></div><?php endif;?>
+        <?php if($damageFee>0):?><div><span>Phí hư hỏng</span><strong><?= format_price($damageFee) ?>đ</strong></div><?php endif;?>
+        <?php if($extraAmt>0):?><div><span>Cần thu thêm</span><strong class="text-danger"><?= format_price($extraAmt) ?>đ</strong></div><?php endif;?>
+        <?php if($refundAmt>0):?><div><span>Hoàn cọc lại</span><strong class="text-success"><?= format_price($refundAmt) ?>đ</strong></div><?php endif;?>
+        <div class="total"><span>Tổng chi phí thực tế</span><strong><?= format_price($tongThucTe) ?>đ</strong></div>
+        <div><span>So với cọc (quyết toán)</span><strong><?= $soQuyetToan>0?'+':'' ?><?= format_price($soQuyetToan) ?>đ</strong></div>
+        <?php if($soQuyetToan>0): ?><div><span>Kịch bản A (THU_THEM)</span><strong class="text-danger">Cần thu thêm <?= format_price($extraAmt>0?$extraAmt:$soQuyetToan) ?>đ</strong></div><?php elseif($soQuyetToan<0): ?><div><span>Kịch bản B (HOAN_COC)</span><strong class="text-success">Cọc thừa <?= format_price($refundAmt>0?$refundAmt:abs($soQuyetToan)) ?>đ</strong></div><?php endif; ?>
+        <div><span>Đã thanh toán</span><strong><?= format_price($rental['paid_amount']) ?>đ</strong></div>
+    </div>
+<?php endif; ?>
+
 <?php if(!empty($payments)): ?>
 <div class="info-card" style="margin-top:12px;"><h4>Lịch sử thanh toán / cọc</h4>
 <?php foreach($payments as $p):
@@ -158,10 +210,33 @@ if(!isset($_GET['html'])){
 </div>
 <?php endif; ?>
 </section>
+
 <aside>
 <div class="info-card"><h4>Khách hàng</h4><p><strong><?= htmlspecialchars($rental['fullname']) ?></strong></p><p><i class="fas fa-phone"></i><?= htmlspecialchars($rental['phone']) ?></p><p><i class="fas fa-envelope"></i><?= htmlspecialchars($rental['email']?:'Chưa có email') ?></p><p><i class="fas fa-id-card"></i><?= htmlspecialchars($rental['identity_number']?:'Chưa có CCCD') ?></p><p><i class="fas fa-location-dot"></i><?= htmlspecialchars($rental['address']?:'Chưa có địa chỉ') ?></p></div>
-<div class="info-card"><h4>Thời gian thuê</h4><p><i class="fas fa-calendar-check"></i>Nhận dự kiến: <?= date('d/m/Y',strtotime($rental['receive_date'])) ?></p><p><i class="fas fa-calendar-xmark"></i>Trả dự kiến: <?= date('d/m/Y',strtotime($rental['return_date'])) ?></p><?php if(!empty($rental['actual_return_at'])):?><p><i class="fas fa-clock"></i>Trả thực tế: <?= date('d/m/Y H:i',strtotime($rental['actual_return_at'])) ?></p><?php endif;?><p><i class="fas fa-wallet"></i><?= payment_status_label($rental['payment_status']) ?></p></div>
+<div class="info-card"><h4>Thời gian thuê</h4>
+    <p><i class="fas fa-calendar-plus"></i>Ngày đặt: <?= date('d/m/Y H:i',strtotime($rental['created_at'])) ?></p>
+    <?php if(!empty($rental['cancel_requested_at'])):?><p><i class="fas fa-ban"></i>Ngày yêu cầu hủy: <?= date('d/m/Y H:i',strtotime($rental['cancel_requested_at'])) ?></p><?php endif;?>
+    <p><i class="fas fa-calendar-check"></i>Nhận dự kiến: <?= date('d/m/Y',strtotime($rental['receive_date'])) ?></p>
+    <p><i class="fas fa-calendar-xmark"></i>Trả dự kiến: <?= date('d/m/Y',strtotime($rental['return_date'])) ?></p>
+    <?php if(!empty($rental['actual_return_at'])):?><p><i class="fas fa-clock"></i>Trả thực tế: <?= date('d/m/Y H:i',strtotime($rental['actual_return_at'])) ?></p><?php endif;?>
+    <p><i class="fas fa-wallet"></i><?= payment_status_label($rental['payment_status']) ?></p>
+</div>
 <?php if($rental['note']):?><div class="info-card"><h4>Ghi chú</h4><p><?= nl2br(htmlspecialchars($rental['note'])) ?></p></div><?php endif;?>
-<a class="detail-print" target="_blank" href="print_rental.php?id=<?= $rental['id'] ?>"><i class="fas fa-print"></i>In phiếu thuê</a>
+
+<?php if ($isPendingCancel): ?>
+    <!-- THAY NÚT IN PHIẾU BẰNG NÚT XÁC NHẬN DUYỆT HỦY -->
+    <!-- THAY NÚT IN PHIẾU BẰNG NÚT XÁC NHẬN DUYỆT HỦY -->
+    <form method="POST" action="rentals.php" style="display:flex;flex-direction:column;gap:8px;">
+        <input type="hidden" name="rental_id" value="<?= (int)$rental['id'] ?>">
+        <button type="submit" name="cancel_request_action" value="approve" class="detail-print" style="border:none;cursor:pointer;width:100%;">
+            <i class="fas fa-check-circle"></i>Xác nhận duyệt hủy
+        </button>
+        <button type="submit" name="cancel_request_action" value="reject" class="btn btn-light" style="width:100%;border-radius:12px;padding:10px;">
+            <i class="fas fa-times"></i> Từ chối yêu cầu hủy
+        </button>
+    </form>
+<?php elseif (!$isCancelFlow): ?>
+    <a class="detail-print" target="_blank" href="print_rental.php?id=<?= $rental['id'] ?>"><i class="fas fa-print"></i>In phiếu thuê</a>
+<?php endif; ?>
 </aside>
 </div>

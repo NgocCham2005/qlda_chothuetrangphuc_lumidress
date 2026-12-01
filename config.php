@@ -186,4 +186,30 @@ function sync_rental_deposit_paid(mysqli $conn, int $rentalId): void {
     $stmt->bind_param('di', $paid, $rentalId);
     $stmt->execute();
 }
+function calculate_cancel_refund(array $rental, float $depositPaid): array {
+    $receiveDate = date('Y-m-d', strtotime($rental['receive_date'] ?? 'now'));
+    $cancelDate = date('Y-m-d', strtotime($rental['cancel_requested_at'] ?? 'now'));
+    $daysDiff = (int)floor((strtotime($receiveDate) - strtotime($cancelDate)) / 86400);
+    if ($daysDiff < 0) $daysDiff = 0;
+
+    if ($daysDiff >= 5) {
+        $rate = 1.0;
+        $policyText = 'Hủy trước ngày nhận >= 5 ngày (Hoàn 100% cọc)';
+    } elseif ($daysDiff > 1) {
+        $rate = 0.5;
+        $policyText = 'Hủy trước ngày nhận < 5 ngày (Hoàn 50% cọc)';
+    } else {
+        $rate = 0.0;
+        $policyText = 'Hủy sát ngày nhận <= 1 ngày (Mất cọc)';
+    }
+
+    $refundAmount = round($depositPaid * $rate, -2);
+    return [
+        'days_diff' => $daysDiff,
+        'percent' => (int)($rate * 100),
+        'deposit_paid' => $depositPaid,
+        'refund_amount' => $refundAmount,
+        'policy_text' => $policyText,
+    ];
+}
 ?>
