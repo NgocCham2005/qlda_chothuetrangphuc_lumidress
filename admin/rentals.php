@@ -8,7 +8,14 @@ $conn->query("
     WHERE status = 'picked_up'
       AND return_date < CURDATE()
 ");
-@$conn->query("UPDATE rentals SET status='cancelled' WHERE status='pending' AND created_at < (NOW() - INTERVAL 15 MINUTE)");
+@$conn->query("
+    UPDATE rentals
+    SET status = 'cancelled', updated_at = NOW()
+    WHERE status = 'pending'
+      AND created_at < (NOW() - INTERVAL 15 MINUTE)
+      AND cancel_requested_at IS NULL
+      AND COALESCE(cancel_request_status, '') <> 'pending'
+");
 $error='';
 try{
 
@@ -23,7 +30,7 @@ if (isset($_POST['cancel_request_action'])) {
     try {
         $stmt = $conn->prepare("
             SELECT id, status, cancel_reason,
-                   cancel_requested_at
+                   cancel_requested_at, cancel_request_status
             FROM rentals
             WHERE id = ?
             FOR UPDATE
@@ -42,7 +49,10 @@ if (isset($_POST['cancel_request_action'])) {
             throw new Exception('Không tìm thấy phiếu thuê.');
         }
 
-        if (empty($rental['cancel_requested_at'])) {
+        if (
+            empty($rental['cancel_requested_at']) ||
+            ($rental['cancel_request_status'] ?? 'pending') !== 'pending'
+        ) {
             throw new Exception(
                 'Phiếu thuê không có yêu cầu hủy đang chờ.'
             );
@@ -71,9 +81,12 @@ if (isset($_POST['cancel_request_action'])) {
                 UPDATE rentals
                 SET status = 'cancelled',
                     cancelled_at = NOW(),
+                    cancel_request_status = 'approved',
+                    cancel_processed_at = NOW(),
                     updated_at = NOW()
-                WHERE cancel_requested_at IS NOT NULL
-                AND status IN ('pending', 'reserved', 'deposited')
+                WHERE id = ?
+                  AND cancel_requested_at IS NOT NULL
+                  AND status IN ('pending', 'reserved', 'deposited')
             ");
 
             if (!$update) {
@@ -96,9 +109,12 @@ if (isset($_POST['cancel_request_action'])) {
             // Từ chối yêu cầu, giữ nguyên phiếu thuê
             $update = $conn->prepare("
                 UPDATE rentals
-                SET cancel_requested_at = NULL,
+                SET cancel_request_status = 'rejected',
+                    cancel_processed_at = NOW(),
                     updated_at = NOW()
                 WHERE id = ?
+                  AND cancel_requested_at IS NOT NULL
+                  AND status IN ('pending', 'reserved', 'deposited')
             ");
 
             if (!$update) {
@@ -116,7 +132,7 @@ if (isset($_POST['cancel_request_action'])) {
 
         $conn->commit();
 
-        header('Location: rentals.php');
+        header('Location: rentals.php?cancel_requests=1');
         exit;
 
     } catch (Throwable $e) {
@@ -618,10 +634,20 @@ $cancelRequests = isset($_GET['cancel_requests'])
     && $_GET['cancel_requests'] === '1';
 
 if ($cancelRequests) {
+    // Trang riêng: chỉ hiển thị các phiếu đang chờ xử lý yêu cầu hủy.
     $conditions[] = "
-        r.cancel_requested_at IS NOT NULL
-        AND r.status <> 'cancelled'
+        (
+            r.cancel_request_status = 'pending'
+            OR (
+                r.cancel_request_status IS NULL
+                AND r.cancel_requested_at IS NOT NULL
+            )
+        )
+        AND r.status IN ('pending', 'reserved', 'deposited')
     ";
+} else {
+    // Danh sách phiếu thuê thông thường không hiển thị phiếu đang chờ duyệt hủy.
+    $conditions[] = "COALESCE(r.cancel_request_status, '') <> 'pending'";
 }
 if($todayReceive){ $conditions[]="r.status='deposited'"; $conditions[]="r.receive_date=CURDATE()"; $status='deposited'; }
 elseif(in_array($status,[
@@ -639,7 +665,19 @@ elseif(in_array($status,[
     $types .= 's';
     $values[] = $status;
 }
-if($keyword!==''){$conditions[]='(CAST(r.id AS CHAR) LIKE ? OR c.fullname LIKE ? OR c.phone LIKE ?)';$like='%'.$keyword.'%';$types.='sss';array_push($values,$like,$like,$like);}
+if($keyword!==''){
+    // Mã hiển thị của phiếu có dạng PT00001, trong khi khóa trong DB chỉ là số 1.
+    // Tìm theo cả mã hiển thị, ID dạng số, tên và số điện thoại khách hàng.
+    $conditions[] = "(
+        CONCAT('PT', LPAD(CAST(r.id AS CHAR), 5, '0')) LIKE ?
+        OR CAST(r.id AS CHAR) LIKE ?
+        OR c.fullname LIKE ?
+        OR c.phone LIKE ?
+    )";
+    $like = '%' . $keyword . '%';
+    $types .= 'ssss';
+    array_push($values, $like, $like, $like, $like);
+}
 $where=$conditions?'WHERE '.implode(' AND ',$conditions):'';
 $stmt=$conn->prepare("SELECT r.*,c.fullname,c.phone FROM rentals r JOIN customers c ON c.id=r.customer_id $where ORDER BY r.id DESC LIMIT ?,?");$types2=$types.'ii';$values2=array_merge($values,[$offset,$limit]);$stmt->bind_param($types2,...$values2);$stmt->execute();$data=$stmt->get_result();
 $stmt=$conn->prepare("SELECT COUNT(*) total FROM rentals r JOIN customers c ON c.id=r.customer_id $where");if($types)$stmt->bind_param($types,...$values);$stmt->execute();$total=(int)$stmt->get_result()->fetch_assoc()['total'];$pages=max(1,(int)ceil($total/$limit));
@@ -653,8 +691,30 @@ while($co=$costumes->fetch_assoc()){
 $openAdd=isset($_GET['add']);
 ?>
 <?php if($error):?><div class="alert alert-danger"><?= htmlspecialchars($error) ?></div><?php endif;?>
-<div class="page-head"><div><h2>Phiếu thuê trang phục</h2><p>Quản lý lịch nhận, ngày trả, tiền thuê và tiền cọc.</p></div><button class="btn-primary-soft" data-bs-toggle="modal" data-bs-target="#rentalModal" onclick="openRental()"><i class="fas fa-plus"></i>Tạo phiếu thuê</button></div>
-<form class="filter-bar"><div class="search-box"><i class="fas fa-search"></i><input name="q" value="<?= htmlspecialchars($keyword) ?>" placeholder="Tìm mã phiếu, tên hoặc số điện thoại"></div><select name="status"><option value="">Tất cả trạng thái</option>
+<div class="page-head"><div><h2><?= $cancelRequests ? 'Yêu cầu hủy thuê' : 'Phiếu thuê trang phục' ?></h2><p><?= $cancelRequests ? 'Danh sách yêu cầu hủy thuê đang chờ xử lý.' : 'Quản lý lịch nhận, ngày trả, tiền thuê và tiền cọc.' ?></p></div><?php if (!$cancelRequests): ?><button class="btn-primary-soft" data-bs-toggle="modal" data-bs-target="#rentalModal" onclick="openRental()"><i class="fas fa-plus"></i>Tạo phiếu thuê</button><?php endif; ?></div>
+<style>
+/* Canh giữa nội dung các nút trên thanh bộ lọc */
+.filter-bar .filter-submit {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    vertical-align: middle;
+    box-sizing: border-box;
+    min-height: 42px;
+    line-height: 1.25 !important;
+    text-align: center !important;
+    gap: 6px;
+    padding: 10px 14px;
+}
+
+.filter-bar {
+    align-items: center;
+}
+</style>
+
+<form class="filter-bar" method="GET" action="rentals.php">
+<?php if ($cancelRequests): ?><input type="hidden" name="cancel_requests" value="1"><?php endif; ?>
+<div class="search-box"><i class="fas fa-search"></i><input name="q" value="<?= htmlspecialchars($keyword) ?>" placeholder="Tìm mã phiếu, tên hoặc số điện thoại"></div><?php if (!$cancelRequests): ?><select name="status"><option value="">Tất cả trạng thái</option>
 <?php foreach([
     'pending',
     'reserved',
@@ -674,73 +734,80 @@ $openAdd=isset($_GET['add']);
     </option>
 
 <?php endforeach; ?>
-</select><button class="filter-submit">Lọc</button>
+</select><button class="filter-submit">Lọc</button><?php endif; ?>
 <a class="filter-submit"
    href="rentals.php?cancel_requests=1"
-   style="background:#fff0e1;color:#b36a2d;">
+   style="background:#fff0e1;color:#b36a2d;font-siz">
     <i class="fas fa-ban"></i>
     Yêu cầu hủy thuê
 </a>
-<a class="filter-submit" href="rentals.php?today=1" style="background:#e8fff1;color:#1b7f4b;<?= $todayReceive?'font-weight:700;':'' ?>">Đã cọc - nhận hôm nay</a><a href="rentals.php">Đặt lại</a></form>
+<?php if (!$cancelRequests): ?><a class="filter-submit" href="rentals.php?today=1" style="background:#e8fff1;color:#1b7f4b;<?= $todayReceive?'font-weight:700;':'' ?>">Đã cọc - nhận hôm nay</a><?php endif; ?>
+<?php if ($cancelRequests): ?>
+    <a class="filter-submit" href="rentals.php" style="background:#e8f0ff;color:#2456a6;">
+        <i class="fas fa-arrow-left"></i> Quay lại danh sách phiếu thuê
+    </a>
+<?php endif; ?>
+<a class="filter-submit" href="rentals.php" style="background:#f1f3f5;color:#495057;">Đặt lại</a>
+</form>
 <section class="panel table-panel"><div class="table-responsive"><table class="table align-middle"><thead><tr><th>Mã phiếu</th><th>Khách hàng</th><th>Thời gian thuê</th><th>Tiền thuê</th><th>Tổng cần thu</th><th>Thanh toán</th><th>Trạng thái</th><th class="text-end">Thao tác</th></tr></thead><tbody>
 <?php if($data&&$data->num_rows):while($row=$data->fetch_assoc()):?>
-<tr><td><strong>PT<?= str_pad($row['id'], 5, '0', STR_PAD_LEFT) ?></strong><small class="d-block text-muted"><?= date('d/m/Y H:i',strtotime($row['created_at'])) ?></small></td><td><?= htmlspecialchars($row['fullname']) ?><small class="d-block text-muted"><?= htmlspecialchars($row['phone']) ?></small></td><td><?= date('d/m/Y',strtotime($row['receive_date'])) ?><span class="date-arrow"><i class="fas fa-arrow-right"></i></span><?= date('d/m/Y',strtotime($row['return_date'])) ?></td><td><?= format_price($row['rental_amount']) ?>đ</td><td><strong><?= format_price($row['final_amount']) ?>đ</strong></td><td><span class="payment payment-<?= $row['payment_status'] ?>"><?= payment_status_label($row['payment_status']) ?></span><small class="d-block text-muted"><?= format_price($row['paid_amount']) ?>đ</small></td><td><span class="status status-<?= $row['status'] ?>"><?= function_exists('rental_status_label_v2')?rental_status_label_v2($row['status']):rental_status_label($row['status']) ?></span></td><td class="text-end"><button class="icon-btn" onclick="viewRental(<?= $row['id'] ?>)" title="Chi tiết"><i class="fas fa-eye"></i></button>
-<?php if (!empty($row['cancel_requested_at'])): ?>
-
-    <div style="margin:6px 0;">
-        <span class="badge bg-warning text-dark">
-            Khách yêu cầu hủy
-        </span>
+<tr><td><strong>PT<?= str_pad($row['id'], 5, '0', STR_PAD_LEFT) ?></strong><small class="d-block text-muted"><?= date('d/m/Y H:i',strtotime($row['created_at'])) ?></small></td><td><?= htmlspecialchars($row['fullname']) ?><small class="d-block text-muted"><?= htmlspecialchars($row['phone']) ?></small></td><td><?= date('d/m/Y',strtotime($row['receive_date'])) ?><span class="date-arrow"><i class="fas fa-arrow-right"></i></span><?= date('d/m/Y',strtotime($row['return_date'])) ?></td><td><?= format_price($row['rental_amount']) ?>đ</td><td><strong><?= format_price($row['final_amount']) ?>đ</strong></td><td><span class="payment payment-<?= $row['payment_status'] ?>"><?= payment_status_label($row['payment_status']) ?></span><small class="d-block text-muted"><?= format_price($row['paid_amount']) ?>đ</small></td><td><span class="status status-<?= $row['status'] ?>"><?= function_exists('rental_status_label_v2')?rental_status_label_v2($row['status']):rental_status_label($row['status']) ?></span></td><td class="text-end">
+<?php if ($cancelRequests): ?>
+    <div class="mb-2">
+        <span class="badge bg-warning text-dark">Khách yêu cầu hủy</span>
+        <small class="d-block text-muted mt-1">
+            <?= htmlspecialchars($row['cancel_reason'] ?? '') ?>
+        </small>
     </div>
-
-    <small class="d-block text-muted mb-2">
-        <?= htmlspecialchars($row['cancel_reason'] ?? '') ?>
-    </small>
-
-    <form method="POST"
-          style="display:inline-block;">
-
-        <input type="hidden"
-               name="rental_id"
-               value="<?= (int)$row['id'] ?>">
-
+    <form method="POST" style="display:inline-flex;gap:6px;justify-content:flex-end;">
+        <input type="hidden" name="rental_id" value="<?= (int)$row['id'] ?>">
         <button type="submit"
                 name="cancel_request_action"
                 value="approve"
                 class="icon-btn success"
                 title="Duyệt hủy"
                 onclick="return confirm('Đồng ý hủy phiếu thuê này?')">
-
             <i class="fas fa-check"></i>
-
         </button>
-
         <button type="submit"
                 name="cancel_request_action"
                 value="reject"
                 class="icon-btn danger"
                 title="Từ chối hủy"
                 onclick="return confirm('Từ chối yêu cầu hủy này?')">
-
             <i class="fas fa-times"></i>
-
         </button>
-
     </form>
-
+<?php else: ?>
+    <button class="icon-btn" onclick="viewRental(<?= $row['id'] ?>)" title="Chi tiết"><i class="fas fa-eye"></i></button>
+    <?php if($row['status']==='pending'):?>
+        <button class="icon-btn" onclick="openQrDeposit(<?= $row['id'] ?>)" title="Thanh toán Cọc (tiền mặt/chuyển khoản)"><i class="fas fa-coins"></i></button>
+        <button class="icon-btn danger" onclick="changeStatus(<?= $row['id'] ?>,'cancel','Hủy phiếu thuê này?')" title="Hủy"><i class="fas fa-ban"></i></button>
+    <?php elseif($row['status']==='deposited'):?>
+        <button class="icon-btn success" onclick="changeStatus(<?= $row['id'] ?>,'pickup','Xác nhận bàn giao trang phục cho khách?')" title="Bàn giao đồ cho khách"><i class="fas fa-person-walking-arrow-right"></i></button>
+        <button class="icon-btn danger" onclick="changeStatus(<?= $row['id'] ?>,'cancel','Hủy phiếu thuê này?')" title="Hủy"><i class="fas fa-ban"></i></button>
+        <a class="icon-btn" href="print_rental.php?id=<?= $row['id'] ?>&type=handover" target="_blank" title="In biên bản bàn giao"><i class="fas fa-file-signature"></i></a>
+    <?php elseif($row['status']==='reserved'):?>
+        <button class="icon-btn" onclick="openQrDeposit(<?= $row['id'] ?>)" title="Thanh toán Cọc (tiền mặt/chuyển khoản)"><i class="fas fa-coins"></i></button>
+        <button class="icon-btn" onclick="editRental(<?= $row['id'] ?>)" title="Sửa"><i class="fas fa-pen"></i></button>
+        <button class="icon-btn danger" onclick="changeStatus(<?= $row['id'] ?>,'cancel','Hủy phiếu thuê này?')" title="Hủy"><i class="fas fa-ban"></i></button>
+    <?php elseif($row['status']==='confirmed'):?>
+        <button class="icon-btn" onclick="editRental(<?= $row['id'] ?>)" title="Sửa"><i class="fas fa-pen"></i></button>
+        <button class="icon-btn danger" onclick="changeStatus(<?= $row['id'] ?>,'cancel','Hủy phiếu thuê này?')" title="Hủy"><i class="fas fa-ban"></i></button>
+    <?php elseif(in_array($row['status'],['picked_up','overdue'],true)):?>
+        <button class="icon-btn success" onclick="changeStatus(<?= $row['id'] ?>,'return','Xác nhận khách đã trả trang phục?')" title="Trả đồ"><i class="fas fa-rotate-left"></i></button>
+        <a class="icon-btn" href="print_rental.php?id=<?= $row['id'] ?>&type=handover" target="_blank" title="In biên bản bàn giao"><i class="fas fa-file-signature"></i></a>
+    <?php elseif($row['status']==='returned'):?>
+        <button class="icon-btn success" onclick="openSettle(<?= $row['id'] ?>)" title="Quyết toán"><i class="fas fa-file-invoice-dollar"></i></button>
+    <?php elseif($row['status']==='completed'):?>
+        <span class="text-success" title="Đã hoàn tất"><i class="fas fa-check-circle"></i></span>
+    <?php endif;?>
+    <button class="icon-btn danger" onclick="deleteRental(<?= $row['id'] ?>)" title="Xóa phiếu"><i class="fas fa-trash"></i></button>
+    <a class="icon-btn" href="print_rental.php?id=<?= $row['id'] ?>" target="_blank" title="In phiếu"><i class="fas fa-print"></i></a>
 <?php endif; ?>
-<?php if($row['status']==='pending'):?><button class="icon-btn" onclick="openQrDeposit(<?= $row['id'] ?>)" title="Thanh toán Cọc (tiền mặt/chuyển khoản)"><i class="fas fa-coins"></i></button><button class="icon-btn danger" onclick="changeStatus(<?= $row['id'] ?>,'cancel','Hủy phiếu thuê này?')" title="Hủy"><i class="fas fa-ban"></i></button><?php elseif($row['status']==='deposited'):?><button class="icon-btn success" onclick="changeStatus(<?= $row['id'] ?>,'pickup','Xác nhận bàn giao trang phục cho khách?')" title="Bàn giao đồ cho khách"><i class="fas fa-person-walking-arrow-right"></i></button><button class="icon-btn danger" onclick="changeStatus(<?= $row['id'] ?>,'cancel','Hủy phiếu thuê này?')" title="Hủy"><i class="fas fa-ban"></i></button><a class="icon-btn" href="print_rental.php?id=<?= $row['id'] ?>&type=handover" target="_blank" title="In biên bản bàn giao"><i class="fas fa-file-signature"></i></a><?php elseif($row['status']==='reserved'):?><button class="icon-btn" onclick="openQrDeposit(<?= $row['id'] ?>)" title="Thanh toán Cọc (tiền mặt/chuyển khoản)"><i class="fas fa-coins"></i></button><button class="icon-btn" onclick="editRental(<?= $row['id'] ?>)" title="Sửa"><i class="fas fa-pen"></i></button><button class="icon-btn danger" onclick="changeStatus(<?= $row['id'] ?>,'cancel','Hủy phiếu thuê này?')" title="Hủy"><i class="fas fa-ban"></i></button><?php elseif($row['status']==='confirmed'):?><button class="icon-btn" onclick="editRental(<?= $row['id'] ?>)" title="Sửa"><i class="fas fa-pen"></i></button><button class="icon-btn danger" onclick="changeStatus(<?= $row['id'] ?>,'cancel','Hủy phiếu thuê này?')" title="Hủy"><i class="fas fa-ban"></i></button><?php elseif(in_array($row['status'],['picked_up','overdue'],true)):?><button class="icon-btn success" onclick="changeStatus(<?= $row['id'] ?>,'return','Xác nhận khách đã trả trang phục?')" title="Trả đồ"><i class="fas fa-rotate-left"></i></button><a class="icon-btn" href="print_rental.php?id=<?= $row['id'] ?>&type=handover" target="_blank" title="In biên bản bàn giao"><i class="fas fa-file-signature"></i></a><?php elseif($row['status']==='returned'):?><button class="icon-btn success" onclick="openSettle(<?= $row['id'] ?>)" title="Quyết toán"><i class="fas fa-file-invoice-dollar"></i></button>
-  <?php elseif($row['status']==='completed'):?>
-
-    <span class="text-success" title="Đã hoàn tất">
-        <i class="fas fa-check-circle"></i>
-    </span>
-  <?php elseif($row['status']==='cancelled'):?>
-  <?php endif;?>
-  <button class="icon-btn danger" onclick="deleteRental(<?= $row['id'] ?>)" title="Xóa phiếu"><i class="fas fa-trash"></i></button>
-  <a class="icon-btn" href="print_rental.php?id=<?= $row['id'] ?>" target="_blank" title="In phiếu"><i class="fas fa-print"></i></a></td></tr>
+</td></tr>
 <?php endwhile;else:?><tr><td colspan="8" class="empty">Không tìm thấy phiếu thuê.</td></tr><?php endif;?>
-</tbody></table></div><?php if($pages>1):?><div class="pagination-wrap"><?php for($i=1;$i<=$pages;$i++):?><a class="<?= $i===$page?'active':'' ?>" href="?page=<?= $i ?>&q=<?= urlencode($keyword) ?>&status=<?= urlencode($status) ?>"><?= $i ?></a><?php endfor;?></div><?php endif;?></section>
+</tbody></table></div><?php if($pages>1):?><div class="pagination-wrap"><?php for($i=1;$i<=$pages;$i++):?><a class="<?= $i===$page?'active':'' ?>" href="?page=<?= $i ?>&q=<?= urlencode($keyword) ?>&status=<?= urlencode($status) ?><?= $cancelRequests ? '&cancel_requests=1' : '' ?>"><?= $i ?></a><?php endfor;?></div><?php endif;?></section>
 <div class="modal fade" id="rentalModal" tabindex="-1"><div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable"><form method="post" class="modal-content" id="rentalForm"><input type="hidden" name="id" id="rental_id"><div class="modal-header"><h5 id="rental_title">Tạo phiếu thuê</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body">
 <div class="rental-form-grid"><section><h6>Thông tin phiếu thuê</h6><div class="row g-3"><div class="col-md-6"><label>Khách hàng</label><select class="form-select" name="customer_id" id="rental_customer" required><option value="">Chọn khách hàng</option><?php while($c=$customers->fetch_assoc()):?><option value="<?= $c['id'] ?>"><?= htmlspecialchars($c['fullname']) ?> · <?= htmlspecialchars($c['phone']) ?></option><?php endwhile;?></select></div><div class="col-md-3"><label>Ngày nhận</label><input type="date" class="form-control" name="receive_date" id="rental_receive" min="<?= date('Y-m-d') ?>" required></div><div class="col-md-3"><label>Ngày trả</label><input type="date" class="form-control" name="return_date" id="rental_return" min="<?= date('Y-m-d') ?>" required></div><div class="col-md-4"><label>Giảm giá</label><input class="form-control money-input" inputmode="numeric" name="discount" id="rental_discount" value="0"></div><div class="col-md-8"><label>Ghi chú</label><input class="form-control" name="note" id="rental_note"></div><div class="col-12"><hr style="margin:4px 0;"><small class="text-muted">Thanh toán cọc tại quầy (khi tạo phiếu mới)</small></div><div class="col-md-4"><label>Tiền cọc thu trước</label><input class="form-control money-input" inputmode="numeric" name="deposit_paid_now" id="rental_deposit_paid" value="0"></div><div class="col-md-4"><label>Phương thức cọc</label><select class="form-select" name="deposit_method" id="rental_deposit_method"><option value="cash">Tiền mặt</option><option value="bank">Chuyển khoản</option><option value="card">Thẻ/QR</option></select></div><div class="col-md-4"><label>Mã thanh toán cọc</label><input class="form-control" name="deposit_txn" id="rental_deposit_txn" placeholder="Mã CK/QR, để trống sẽ tự sinh"></div></div></section>
 <section class="rental-items-section"><div class="rental-items-head"><div><h6>Trang phục thuê</h6><span>Giá thuê được tính theo số ngày</span></div><button type="button" onclick="addRentalItem()"><i class="fas fa-plus"></i>Thêm dòng</button></div><div id="rentalItems"></div><div class="rental-summary"><span>Tạm tính được cập nhật khi chọn trang phục và ngày thuê.</span><strong id="rentalEstimate">0đ</strong></div></section></div>

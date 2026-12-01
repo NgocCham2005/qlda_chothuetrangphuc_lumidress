@@ -249,7 +249,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                     // Kiểm tra phiếu thuê thuộc khách hàng đang đăng nhập
                     $checkRental = $conn->prepare("
-                        SELECT id, status, cancel_requested_at
+                        SELECT id, status, cancel_requested_at, cancel_request_status
                         FROM rentals
                         WHERE id = ?
                         AND customer_id = ?
@@ -294,7 +294,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
 
                     // Không cho gửi lần thứ hai khi đang chờ xử lý
-                    if (!empty($rental['cancel_requested_at'])) {
+                    if (
+                        !empty($rental['cancel_requested_at']) &&
+                        ($rental['cancel_request_status'] ?? 'pending') === 'pending'
+                    ) {
                         throw new Exception(
                             'Bạn đã gửi yêu cầu hủy cho phiếu thuê này. Vui lòng chờ nhân viên xác nhận.'
                         );
@@ -305,6 +308,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         UPDATE rentals
                         SET cancel_reason = ?,
                             cancel_requested_at = NOW(),
+                            cancel_request_status = 'pending',
+                            cancel_processed_at = NULL,
                             updated_at = NOW()
                         WHERE id = ?
                         AND customer_id = ?
@@ -824,54 +829,64 @@ include 'header.php';
                                         true
                                     );
                                     ?>
-                                    <?php if ($rental['status'] === 'cancelled'): ?>
+                                    <?php if (($rental['cancel_request_status'] ?? '') === 'rejected'): ?>
 
-                                        <div class="account-alert account-alert-success"
-                                            style="margin-top:15px;">
-
-                                            <i class="fas fa-check-circle"></i>
-
-                                            <strong>Phiếu thuê đã được hủy</strong>
-
+                                        <div class="account-alert account-alert-error" style="margin-top:15px;">
+                                            <i class="fas fa-times-circle"></i>
+                                            <strong>Yêu cầu hủy thuê đã bị từ chối</strong>
                                             <?php if (!empty($rental['cancel_requested_at'])): ?>
-                                                <p>
-                                                    Thời gian gửi yêu cầu:
-                                                    <?= date(
-                                                        'd/m/Y H:i',
-                                                        strtotime($rental['cancel_requested_at'])
-                                                    ) ?>
+                                                <p>Thời gian gửi yêu cầu:
+                                                    <?= date('d/m/Y H:i', strtotime($rental['cancel_requested_at'])) ?>
                                                 </p>
                                             <?php endif; ?>
-
-                                            <p>
-                                                Lý do:
-                                                <?= profile_h($rental['cancel_reason']) ?>
-                                            </p>
-
+                                            <?php if (!empty($rental['cancel_processed_at'])): ?>
+                                                <p>Thời gian xử lý:
+                                                    <?= date('d/m/Y H:i', strtotime($rental['cancel_processed_at'])) ?>
+                                                </p>
+                                            <?php endif; ?>
+                                            <p>Lý do yêu cầu: <?= profile_h($rental['cancel_reason']) ?></p>
+                                            <p>Phiếu thuê vẫn được giữ nguyên. Nếu vẫn có nhu cầu hủy, vui lòng liên hệ nhân viên để được hỗ trợ.</p>
                                         </div>
 
-                                    <?php elseif (!empty($rental['cancel_requested_at'])): ?>
+                                    <?php elseif (($rental['cancel_request_status'] ?? '') === 'approved'): ?>
 
-                                        <div class="account-alert account-alert-warning"
-                                            style="margin-top:15px;">
+                                        <div class="account-alert account-alert-success" style="margin-top:15px;">
+                                            <i class="fas fa-check-circle"></i>
+                                            <strong>Yêu cầu hủy thuê đã được chấp nhận</strong>
+                                            <?php if (!empty($rental['cancel_requested_at'])): ?>
+                                                <p>Thời gian gửi yêu cầu:
+                                                    <?= date('d/m/Y H:i', strtotime($rental['cancel_requested_at'])) ?>
+                                                </p>
+                                            <?php endif; ?>
+                                            <?php if (!empty($rental['cancel_processed_at'])): ?>
+                                                <p>Thời gian xử lý:
+                                                    <?= date('d/m/Y H:i', strtotime($rental['cancel_processed_at'])) ?>
+                                                </p>
+                                            <?php endif; ?>
+                                            <p>Lý do: <?= profile_h($rental['cancel_reason']) ?></p>
+                                            <p>Phiếu thuê của bạn đã được hủy.</p>
+                                        </div>
 
+                                    <?php elseif ($rental['status'] === 'cancelled'): ?>
+
+                                        <div class="account-alert account-alert-success" style="margin-top:15px;">
+                                            <i class="fas fa-check-circle"></i>
+                                            <strong>Phiếu thuê đã được hủy</strong>
+                                        </div>
+
+                                    <?php elseif (
+                                        ($rental['cancel_request_status'] ?? '') === 'pending' ||
+                                        (!empty($rental['cancel_requested_at']) && empty($rental['cancel_request_status']))
+                                    ): ?>
+
+                                        <div class="account-alert account-alert-warning" style="margin-top:15px;">
                                             <i class="fas fa-clock"></i>
-
                                             <strong>Yêu cầu hủy đang chờ xử lý</strong>
-
-                                            <p>
-                                                Thời gian gửi:
-                                                <?= date(
-                                                    'd/m/Y H:i',
-                                                    strtotime($rental['cancel_requested_at'])
-                                                ) ?>
+                                            <p>Thời gian gửi:
+                                                <?= date('d/m/Y H:i', strtotime($rental['cancel_requested_at'])) ?>
                                             </p>
-
-                                            <p>
-                                                Lý do:
-                                                <?= profile_h($rental['cancel_reason']) ?>
-                                            </p>
-
+                                            <p>Lý do: <?= profile_h($rental['cancel_reason']) ?></p>
+                                            <p>Vui lòng chờ nhân viên xác nhận.</p>
                                         </div>
 
                                         <?php elseif ($canRequestCancel): ?>

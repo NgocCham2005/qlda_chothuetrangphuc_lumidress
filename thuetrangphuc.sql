@@ -713,3 +713,9 @@ COMMIT;
 ALTER TABLE `rentals`
 ADD COLUMN `cancel_requested_at` DATETIME NULL
 AFTER `cancelled_at`;
+
+ALTER TABLE rentals
+ADD COLUMN cancel_request_status ENUM('pending', 'approved', 'rejected') NULL DEFAULT NULL
+        COMMENT 'Trạng thái xử lý yêu cầu hủy thuê',
+ADD COLUMN cancel_processed_at DATETIME NULL
+        COMMENT 'Thời điểm Admin xử lý yêu cầu hủy thuê';
