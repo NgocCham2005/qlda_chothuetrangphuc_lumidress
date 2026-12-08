@@ -34,7 +34,28 @@ if($_SERVER['REQUEST_METHOD']==='POST' && isset($_POST['confirm_deposit'])){
         $avail=available_quantity($conn,(int)$it['costume_id'],$r['receive_date'],$r['return_date'],$rentalId);
         if($avail < (int)$it['quantity']) throw new Exception('Một số trang phục đã hết chỗ trong thời gian này, không thể xác nhận cọc');
       }
-      $conn->query("UPDATE rentals SET status='deposited', payment_status='partial' WHERE id=".$rentalId." AND status IN ('pending','reserved')");
+      $updateRental = $conn->prepare("
+          UPDATE rentals
+          SET
+              status = 'deposited',
+              payment_status = 'partial',
+              cancel_deadline = DATE_ADD(NOW(), INTERVAL 30 MINUTE),
+              cancel_request_status = NULL,
+              updated_at = NOW()
+          WHERE id = ?
+            AND status IN ('pending', 'reserved')
+      ");
+
+      if (!$updateRental) {
+          throw new Exception('Không thể chuẩn bị cập nhật phiếu thuê: ' . $conn->error);
+      }
+
+      $updateRental->bind_param('i', $rentalId);
+      $updateRental->execute();
+
+      if ($updateRental->affected_rows !== 1) {
+          throw new Exception('Không thể xác nhận phiếu thuê hoặc trạng thái phiếu đã thay đổi.');
+      }
       $ptype='deposit'; $pm='bank'; $pnote='Xác nhận đã nhận cọc chuyển khoản (QR) - khách hàng';
       $txn=$depositTxn!==''?$depositTxn:('PT'.str_pad((string)$rentalId,5,'0',STR_PAD_LEFT).'_'.$customerId);
       $pst=$conn->prepare("INSERT INTO payments(rental_id,amount,payment_type,payment_method,note,transaction_code,status,paid_at) VALUES(?,?,?,?,?,?, 'completed',NOW())");
