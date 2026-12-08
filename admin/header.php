@@ -1,19 +1,39 @@
 <?php
-session_start();
-require_once '../config.php';
-if(!isset($_SESSION['admin'])){header('Location: login.php');exit;}
-$currentPage=strtolower(basename($_SERVER['PHP_SELF']));
-$pageTitles=[
- 'index.php'=>'Tổng quan',
- 'costumes.php'=>'Quản lý trang phục',
- 'categories.php'=>'Danh mục',
- 'customers.php'=>'Khách hàng',
- 'rentals.php'=>'Phiếu thuê',
- 'payments.php'=>'Thanh toán',
- 'schedule.php'=>'Lịch thuê',
- 'shop_bank.php'=>'Ngân hàng'
+require_once 'admin_check.php';
+
+$adminId = (int) $_SESSION['admin']['id'];
+
+$stmt = $conn->prepare("
+    SELECT r.id, r.name
+    FROM admin_roles ar
+    JOIN roles r ON r.id = ar.role_id
+    WHERE ar.admin_id = ?
+    LIMIT 1
+");
+
+$stmt->bind_param('i', $adminId);
+$stmt->execute();
+$role = $stmt->get_result()->fetch_assoc();
+
+$_SESSION['admin']['role_id'] = (int)($role['id'] ?? 0);
+$_SESSION['admin']['role_name'] = $role['name'] ?? 'Chưa được phân quyền';
+
+// Tiêu đề trang
+$currentPage = strtolower(basename($_SERVER['PHP_SELF']));
+
+$pageTitles = [
+    'index.php' => 'Tổng quan',
+    'costumes.php' => 'Quản lý trang phục',
+    'categories.php' => 'Danh mục',
+    'customers.php' => 'Khách hàng',
+    'rentals.php' => 'Phiếu thuê',
+    'payments.php' => 'Thanh toán',
+    'schedule.php' => 'Lịch thuê',
+    'admins.php' => 'Quản lý tài khoản',
+    'shop_bank.php' => 'Ngân hàng'
 ];
-$pageTitle=$pageTitles[$currentPage]??'Quản trị Lumi Dress';
+
+$pageTitle = $pageTitles[$currentPage] ?? 'Quản trị Lumi Dress';
 ?>
 <!DOCTYPE html>
 <html lang="vi">
@@ -42,11 +62,20 @@ $pageTitle=$pageTitles[$currentPage]??'Quản trị Lumi Dress';
 <a class="<?= $currentPage==='customers.php'?'active':'' ?>" href="customers.php"><i class="fas fa-users"></i><span>Khách hàng</span></a>
 <a class="<?= $currentPage==='payments.php'?'active':'' ?>" href="payments.php"><i class="fas fa-wallet"></i><span>Thanh toán</span></a>
 <a class="<?= $currentPage==='shop_bank.php'?'active':'' ?>" href="shop_bank.php"><i class="fas fa-university"></i><span>Ngân hàng</span></a>
+<?php if ((int)($_SESSION['admin']['role_id'] ?? 0) === 1): ?>
+<a class="<?= $currentPage === 'admins.php' ? 'active' : '' ?>"
+   href="admins.php">
+    <i class="fas fa-user-gear"></i>
+    <span>Quản lý tài khoản</span>
+</a>
+<?php endif; ?>
 </nav>
 <div class="sidebar-user">
 <div class="sidebar-avatar"><i class="fas fa-user-shield"></i></div>
-<div><strong><?= htmlspecialchars($_SESSION['admin']['fullname']) ?></strong><span>Quản trị viên</span></div>
-<a href="../logout.php"><i class="fas fa-right-from-bracket"></i></a>
+<div>
+    <strong><?= htmlspecialchars($_SESSION['admin']['fullname']) ?></strong>
+    <span><?= htmlspecialchars($_SESSION['admin']['role_name']) ?></span>
+</div><a href="../logout.php"><i class="fas fa-right-from-bracket"></i></a>
 </div>
 </aside>
 <main class="admin-main">

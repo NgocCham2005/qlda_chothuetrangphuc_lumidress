@@ -1,7 +1,5 @@
 <?php
-session_start();
-require_once '../config.php';
-if(!isset($_SESSION['admin'])){http_response_code(403);exit('Không có quyền truy cập');}
+require_once 'admin_check.php';
 $id=(int)($_GET['id']??0);
 $stmt=$conn->prepare("SELECT r.*,c.fullname,c.phone,c.email,c.identity_number,c.address, COALESCE((SELECT SUM(ri.unit_price*ri.quantity) FROM rental_items ri WHERE ri.rental_id=r.id),0) AS daily_rate FROM rentals r JOIN customers c ON c.id=r.customer_id WHERE r.id=?");
 $stmt->bind_param('i',$id);$stmt->execute();$rental=$stmt->get_result()->fetch_assoc();

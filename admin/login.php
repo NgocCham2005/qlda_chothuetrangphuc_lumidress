@@ -1,22 +1,50 @@
+
 <?php
 session_start();
 require_once '../config.php';
-if(isset($_SESSION['admin'])){header('Location: index.php');exit;}
-$error='';
-if($_SERVER['REQUEST_METHOD']==='POST'){
-    $username=trim($_POST['username']??'');
-    $password=$_POST['password']??'';
-    $stmt=$conn->prepare("SELECT * FROM admins WHERE username=? LIMIT 1");
-    $stmt->bind_param('s',$username);
+
+if (isset($_SESSION['admin'])) {
+    header('Location: index.php');
+    exit;
+}
+
+$error = '';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $username = trim($_POST['username'] ?? '');
+    $password = $_POST['password'] ?? '';
+
+    $stmt = $conn->prepare("
+        SELECT *
+        FROM admins
+        WHERE username = ?
+        LIMIT 1
+    ");
+
+    $stmt->bind_param('s', $username);
     $stmt->execute();
-    $admin=$stmt->get_result()->fetch_assoc();
-    if($admin&&password_verify($password,$admin['password'])){
-        $_SESSION['admin']=['id'=>$admin['id'],'fullname'=>$admin['fullname'],'username'=>$admin['username']];
-        header('Location: index.php');exit;
+
+    $admin = $stmt->get_result()->fetch_assoc();
+
+    if (!$admin || !password_verify($password, $admin['password'])) {
+        $error = 'Tên đăng nhập hoặc mật khẩu không đúng.';
+    } elseif ((int)$admin['status'] !== 1) {
+        $error = 'Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.';
+    } else {
+        session_regenerate_id(true);
+
+        $_SESSION['admin'] = [
+            'id' => $admin['id'],
+            'fullname' => $admin['fullname'],
+            'username' => $admin['username']
+        ];
+
+        header('Location: index.php');
+        exit;
     }
-    $error='Tên đăng nhập hoặc mật khẩu không đúng';
 }
 ?>
+
 <!DOCTYPE html>
 <html lang="vi">
 <head>
