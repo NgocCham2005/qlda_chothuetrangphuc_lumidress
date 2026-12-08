@@ -32,7 +32,7 @@ $pageTitle=$pageTitles[$currentPage]??'Quản trị Lumi Dress';
 <div class="admin-overlay" id="adminOverlay"></div>
 <aside class="admin-sidebar" id="adminSidebar">
 <a class="admin-brand" href="index.php"><img src="../assets/images/logo-white.svg" alt="Lumi Dress"></a>
-<div class="sidebar-note"><span>Hệ thống quản trị</span><strong>Thuê trang phục</strong></div>
+<div class="sidebar-note"><span>Vận hành kinh doanh</span><strong>Thuê trang phục</strong></div>
 <nav class="admin-nav">
 <a class="<?= $currentPage==='index.php'?'active':'' ?>" href="index.php"><i class="fas fa-chart-pie"></i><span>Tổng quan</span></a>
 <a class="<?= $currentPage==='schedule.php'?'active':'' ?>" href="schedule.php"><i class="fas fa-calendar-days"></i><span>Lịch thuê</span></a>
@@ -41,7 +41,7 @@ $pageTitle=$pageTitles[$currentPage]??'Quản trị Lumi Dress';
 <a class="<?= $currentPage==='categories.php'?'active':'' ?>" href="categories.php"><i class="fas fa-layer-group"></i><span>Danh mục</span></a>
 <a class="<?= $currentPage==='customers.php'?'active':'' ?>" href="customers.php"><i class="fas fa-users"></i><span>Khách hàng</span></a>
 <a class="<?= $currentPage==='payments.php'?'active':'' ?>" href="payments.php"><i class="fas fa-wallet"></i><span>Thanh toán</span></a>
-<a class="<?= $currentPage==='shop_bank.php'?'active':'' ?>" href="shop_bank.php"><i class="fas fa-university"></i><span>gân hàng</span></a>
+<a class="<?= $currentPage==='shop_bank.php'?'active':'' ?>" href="shop_bank.php"><i class="fas fa-university"></i><span>Ngân hàng</span></a>
 </nav>
 <div class="sidebar-user">
 <div class="sidebar-avatar"><i class="fas fa-user-shield"></i></div>
