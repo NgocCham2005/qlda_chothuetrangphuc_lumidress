@@ -20,10 +20,10 @@ $params = [];
 $types  = '';
 
 if ($search !== '') {
-  $where[]  = "(c.name LIKE ? OR c.code LIKE ? OR c.color LIKE ?)";
+  $where[]  = "(c.name LIKE ? OR c.color LIKE ?)";
   $like     = "%$search%";
-  $params[] = $like; $params[] = $like; $params[] = $like;
-  $types   .= 'sss';
+  $params[] = $like; $params[] = $like;
+  $types   .= 'ss';
 }
 if ($catId > 0) {
   $where[]  = "c.category_id = ?";
