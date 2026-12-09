@@ -33,6 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             $error = 'Số điện thoại hoặc CCCD không chính xác.';
         }
+
     } elseif (($_POST['action'] ?? '') === 'reset') {
         $customerId = (int)($_SESSION['reset_customer_id'] ?? 0);
         $verifiedAt = (int)($_SESSION['reset_verified_at'] ?? 0);
@@ -42,17 +43,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_SESSION['reset_customer_id'],
                 $_SESSION['reset_verified_at']
             );
+
             $error = 'Phiên xác minh đã hết hạn. Vui lòng thực hiện lại.';
         } else {
             $password = $_POST['password'] ?? '';
             $confirm = $_POST['confirm_password'] ?? '';
 
-            if (strlen($password) < 8) {
-                $error = 'Mật khẩu phải có ít nhất 8 ký tự.';
+            // Kiểm tra độ mạnh mật khẩu giống trang đăng ký
+            if (
+                strlen($password) < 8 ||
+                !preg_match('/[A-Z]/', $password) ||
+                !preg_match('/[a-z]/', $password) ||
+                !preg_match('/[0-9]/', $password) ||
+                !preg_match('/[^A-Za-z0-9]/', $password)
+            ) {
+                $error = 'Mật khẩu phải có ít nhất 8 ký tự, bao gồm chữ hoa, chữ thường, chữ số và ký tự đặc biệt.';
                 $step = 2;
+
             } elseif ($password !== $confirm) {
                 $error = 'Mật khẩu xác nhận không khớp.';
                 $step = 2;
+
             } else {
                 $hash = password_hash($password, PASSWORD_DEFAULT);
 
@@ -69,6 +80,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $_SESSION['reset_customer_id'],
                         $_SESSION['reset_verified_at']
                     );
+
                     $success = true;
                 } else {
                     $error = 'Không thể cập nhật mật khẩu.';
@@ -132,10 +144,43 @@ include 'header.php';
                 <input type="hidden" name="action" value="reset">
 
                 <label>Mật khẩu mới</label>
-                <input type="password" name="password" required>
+                <input
+                    type="password"
+                    name="password"
+                    id="reset_password"
+                    minlength="8"
+                    pattern="(?=.*[A-Z])(?=.*[a-z])(?=.*[0-9])(?=.*[^A-Za-z0-9]).{8,}"
+                    title="Mật khẩu cần ít nhất 8 ký tự, gồm chữ hoa, chữ thường, chữ số và ký tự đặc biệt."
+                    autocomplete="new-password"
+                    required
+                >
+
+                <details class="password-guide">
+                    <summary>
+                        <i class="fas fa-info-circle"></i>
+                        Xem yêu cầu mật khẩu
+                    </summary>
+
+                    <div class="password-guide-content">
+                        <p>Mật khẩu phải đáp ứng đầy đủ các điều kiện:</p>
+                        <ul>
+                            <li>Ít nhất 8 ký tự.</li>
+                            <li>Có chữ cái viết hoa (A–Z).</li>
+                            <li>Có chữ cái viết thường (a–z).</li>
+                            <li>Có ít nhất một chữ số (0–9).</li>
+                            <li>Có ít nhất một ký tự đặc biệt (!@#$%^&*).</li>
+                        </ul>
+                    </div>
+                </details>
 
                 <label>Xác nhận mật khẩu</label>
-                <input type="password" name="confirm_password" required>
+                <input
+                    type="password"
+                    name="confirm_password"
+                    id="reset_confirm_password"
+                    autocomplete="new-password"
+                    required
+                >
 
                 <button class="account-button" type="submit">
                     Đặt lại mật khẩu
