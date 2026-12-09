@@ -307,12 +307,13 @@ $keyword = trim($_GET['q'] ?? '');
 $categoryFilter = (int)($_GET['category'] ?? 0);
 $statusFilter = $_GET['status'] ?? '';
 
+
 $conditions = [];
 $types = '';
 $values = [];
 
 if ($keyword !== '') {
-    $conditions[] = "(co.name LIKE ? OR co.code LIKE ? OR co.size LIKE ?)";
+    $conditions[] = "(co.name LIKE ? OR CAST(co.id AS CHAR) LIKE ? OR co.size LIKE ?)";
     $like = '%' . $keyword . '%';
     $types .= 'sss';
     array_push($values, $like, $like, $like);
