@@ -1,24 +1,8 @@
 <?php
 require_once 'admin_check.php';
 
-$adminId = (int)$_SESSION['admin']['id'];
-
-$stmt = $conn->prepare("
-    SELECT role_id
-    FROM admin_roles
-    WHERE admin_id = ?
-    LIMIT 1
-");
-$stmt->bind_param('i', $adminId);
-$stmt->execute();
-$role = $stmt->get_result()->fetch_assoc();
-
-if ((int)($role['role_id'] ?? 0) === 1) {
-    header('Location: admins.php');
-    exit;
-}
-
 include 'header.php';
+
 $conn->query("UPDATE rentals SET status='overdue' WHERE status='picked_up' AND return_date<CURDATE()");
 $active=(int)$conn->query("SELECT COUNT(*) total FROM rentals WHERE status IN ('reserved','picked_up','overdue')")->fetch_assoc()['total'];
 $todayPickup=(int)$conn->query("SELECT COUNT(*) total FROM rentals WHERE receive_date=CURDATE() AND status='reserved'")->fetch_assoc()['total'];
