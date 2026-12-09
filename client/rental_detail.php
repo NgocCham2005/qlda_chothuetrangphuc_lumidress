@@ -1047,14 +1047,44 @@ if (!$isAjax) {
                                 : '—' ?>
                         </p>
 
-                        <p>
-                            Trạng thái:
-                            <?= htmlspecialchars(
-                                $payment['status'],
-                                ENT_QUOTES,
-                                'UTF-8'
-                            ) ?>
-                        </p>
+<p>
+    Trạng thái:
+    <?= htmlspecialchars(
+        $payment['status'],
+        ENT_QUOTES,
+        'UTF-8'
+    ) ?>
+</p>
+
+<?php
+$canResumeDeposit = (
+    ($payment['payment_type'] ?? '') === 'deposit'
+    && ($payment['status'] ?? '') === 'pending'
+    && ($rental['status'] ?? '') === 'pending'
+    && !empty($rental['payment_deadline'])
+    && strtotime($rental['payment_deadline']) > time()
+);
+?>
+
+<?php if ($canResumeDeposit): ?>
+    <a href="checkout.php?rental_id=<?= (int)$rental['id'] ?>"
+       style="
+           display:inline-flex;
+           align-items:center;
+           gap:8px;
+           margin-top:8px;
+           padding:10px 16px;
+           background:#5B51A6;
+           color:#fff;
+           border-radius:8px;
+           text-decoration:none;
+           font-weight:600;
+           font-size:14px;
+       ">
+        <i class="fas fa-qrcode"></i>
+        Hoàn tất đặt cọc
+    </a>
+<?php endif; ?>
 
                     </div>
 

@@ -52,12 +52,222 @@ $cq=$conn->prepare("SELECT phone,fullname FROM customers WHERE id=?");$cq->bind_
 if($cust){ $custPhone=preg_replace('/\D+/','',(string)$cust['phone']); }
 
 $pending = $_SESSION['pending_rental'] ?? null;
-if($pending && (int)($pending['customer_id']??0)!==$customerId){ $pending=null; unset($_SESSION['pending_rental']); }
-if($pending && time() > (int)($pending['expires_at']??0)){
-  // hết hạn: hủy phiếu tạm nếu còn pending
-  $pid=(int)($pending['rental_id']??0);
-  if($pid>0){ @$conn->query("UPDATE rentals SET status='cancelled' WHERE id=".$pid." AND status='pending'"); }
-  unset($_SESSION['pending_rental']); $pending=null;
+
+if ($pending && (int)($pending['customer_id'] ?? 0) !== $customerId) {
+    $pending = null;
+    unset($_SESSION['pending_rental']);
+}
+
+// Kiểm tra phiếu đang chờ thanh toán trong database
+if ($pending) {
+    $pid = (int)($pending['rental_id'] ?? 0);
+
+    $checkPending = $conn->prepare("
+        SELECT status, payment_deadline
+        FROM rentals
+        WHERE id = ? AND customer_id = ?
+        LIMIT 1
+    ");
+    $checkPending->bind_param('ii', $pid, $customerId);
+    $checkPending->execute();
+    $pendingRental = $checkPending->get_result()->fetch_assoc();
+
+    $deadline = !empty($pendingRental['payment_deadline'])
+        ? strtotime($pendingRental['payment_deadline'])
+        : 0;
+
+    if (
+        !$pendingRental ||
+        $pendingRental['status'] !== 'pending' ||
+        !$deadline ||
+        time() > $deadline
+    ) {
+        if ($pendingRental && $pendingRental['status'] === 'pending') {
+            $cancel = $conn->prepare("
+                UPDATE rentals
+                SET status = 'cancelled',
+                    payment_status = 'unpaid',
+                    updated_at = NOW()
+                WHERE id = ?
+                  AND customer_id = ?
+                  AND status = 'pending'
+            ");
+            $cancel->bind_param('ii', $pid, $customerId);
+            $cancel->execute();
+
+            $expire = $conn->prepare("
+                UPDATE payments
+                SET status = 'expired'
+                WHERE rental_id = ?
+                  AND payment_type = 'deposit'
+                  AND status = 'pending'
+            ");
+            $expire->bind_param('i', $pid);
+            $expire->execute();
+        }
+
+        unset($_SESSION['pending_rental']);
+        $pending = null;
+    }
+}
+// =====================================================
+// KHÔI PHỤC GIAO DỊCH CỌC CŨ KHI KHÁCH QUAY LẠI
+// =====================================================
+
+if (
+    $_SERVER['REQUEST_METHOD'] === 'GET'
+    && isset($_GET['rental_id'])
+) {
+    $restoreId = (int)$_GET['rental_id'];
+if ($restoreId <= 0) {
+    $error = 'Phiếu thuê không hợp lệ.';
+    unset($_SESSION['pending_rental']);
+    $pending = null;
+}
+if ($restoreId > 0) {
+    // Lấy phiếu thuê của chính khách hàng đang đăng nhập
+    $restoreStmt = $conn->prepare("
+        SELECT
+            r.id,
+            r.customer_id,
+            r.receive_date,
+            r.return_date,
+            r.rental_amount,
+            r.deposit_amount,
+            r.payment_deadline,
+            r.status,
+            r.note,
+            p.id AS payment_id,
+            p.amount AS payment_amount,
+            p.transaction_code
+        FROM rentals r
+        JOIN payments p ON p.rental_id = r.id
+        WHERE r.id = ?
+          AND r.customer_id = ?
+          AND r.status = 'pending'
+          AND p.payment_type = 'deposit'
+          AND p.status = 'pending'
+          AND p.transaction_code IS NOT NULL
+          AND p.transaction_code <> ''
+        ORDER BY p.id DESC
+        LIMIT 1
+    ");
+
+    $restoreStmt->bind_param('ii', $restoreId, $customerId);
+    $restoreStmt->execute();
+    $restore = $restoreStmt->get_result()->fetch_assoc();
+
+    if (!$restore) {
+        $error = 'Không tìm thấy giao dịch đặt cọc đang chờ thanh toán.';
+    } else {
+        $deadline = !empty($restore['payment_deadline'])
+            ? strtotime($restore['payment_deadline'])
+            : 0;
+
+        if (!$deadline || time() > $deadline) {
+            $conn->begin_transaction();
+
+            try {
+                $cancelRental = $conn->prepare("
+                    UPDATE rentals
+                    SET status = 'cancelled',
+                        payment_status = 'unpaid',
+                        updated_at = NOW()
+                    WHERE id = ?
+                      AND customer_id = ?
+                      AND status = 'pending'
+                ");
+                $cancelRental->bind_param('ii', $restoreId, $customerId);
+                $cancelRental->execute();
+
+                $expirePayment = $conn->prepare("
+                    UPDATE payments
+                    SET status = 'expired'
+                    WHERE rental_id = ?
+                      AND payment_type = 'deposit'
+                      AND status = 'pending'
+                ");
+                $expirePayment->bind_param('i', $restoreId);
+                $expirePayment->execute();
+
+                $conn->commit();
+                unset($_SESSION['pending_rental']);
+
+                $error = 'Phiếu thuê đã hết thời gian chờ thanh toán. Vui lòng tạo phiếu mới.';
+            } catch (Throwable $e) {
+                $conn->rollback();
+                $error = 'Không thể kiểm tra thời hạn thanh toán.';
+            }
+        } else {
+            // Lấy lại các sản phẩm trong phiếu thuê
+            $itemStmt = $conn->prepare("
+                SELECT
+                    ri.costume_id,
+                    ri.quantity,
+                    ri.selected_size,
+                    ri.unit_price,
+                    ri.rental_days,
+                    ri.subtotal,
+                    ri.deposit_amount,
+                    c.name,
+                    cat.name AS cat_name
+                FROM rental_items ri
+                JOIN costumes c ON c.id = ri.costume_id
+                LEFT JOIN categories cat ON cat.id = c.category_id
+                WHERE ri.rental_id = ?
+            ");
+
+            $itemStmt->bind_param('i', $restoreId);
+            $itemStmt->execute();
+            $restoreItems = $itemStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+
+            if (empty($restoreItems)) {
+                $error = 'Không tìm thấy chi tiết sản phẩm của phiếu thuê.';
+            } else {
+                $items = [];
+
+                foreach ($restoreItems as $it) {
+                    $items[] = [
+                        'costume_id' => (int)$it['costume_id'],
+                        'qty' => (int)$it['quantity'],
+                        'receive' => $restore['receive_date'],
+                        'return' => $restore['return_date'],
+                        'days' => (int)$it['rental_days'],
+                        'size' => $it['selected_size'],
+                        'name' => $it['name'],
+                        'cat' => $it['cat_name'] ?? '',
+                        'unit' => (float)$it['unit_price'],
+                        'subtotal' => (float)$it['subtotal'],
+                        'dep' => (float)$it['deposit_amount']
+                    ];
+                }
+
+                // Khôi phục thông tin thanh toán từ database
+                $pending = [
+                    'rental_id' => (int)$restore['id'],
+                    'customer_id' => $customerId,
+                    'rental_code' => 'PT'.str_pad(
+                        (string)$restore['id'],
+                        5,
+                        '0',
+                        STR_PAD_LEFT
+                    ),
+                    'deposit_txn' => $restore['transaction_code'],
+                    'deposit_amount' => (float)$restore['payment_amount'],
+                    'rent_amount' => (float)$restore['rental_amount'],
+                    'expires_at' => $deadline,
+                    'delivery' => (
+                        strpos((string)$restore['note'], 'Giao tận nơi') !== false
+                    ) ? 'delivery' : 'store'
+                ];
+
+                $_SESSION['pending_rental'] = $pending;
+
+                $cart = [];
+            }
+        }
+    }
+    }
 }
 
 if($_SERVER['REQUEST_METHOD']==='POST' && isset($_POST['create_pending'])){
@@ -72,10 +282,45 @@ if($_SERVER['REQUEST_METHOD']==='POST' && isset($_POST['create_pending'])){
     $note='Đặt thuê online (QR) - Chờ xác nhận cọc | Nhận đồ: '.($delivery==='delivery'?'Giao tận nơi':'Nhận tại cửa hàng');
     $final=$rentTotal+$depositTotal;
     $status='pending'; $pstatus='unpaid';
-    $stmt=$conn->prepare("INSERT INTO rentals(customer_id,receive_date,return_date,rental_amount,deposit_amount,discount,final_amount,note,status,payment_status) VALUES(?,?,?,?,?,0,?,?,?,?)");
-    if(!$stmt) throw new Exception('Không thể tạo phiếu thuê: '.$conn->error);
-    $stmt->bind_param('issdddsss',$customerId,$receiveMin,$returnMax,$rentTotal,$depositTotal,$final,$note,$status,$pstatus);
-    $stmt->execute(); $rentalId=$conn->insert_id;
+$stmt=$conn->prepare("
+    INSERT INTO rentals(
+        customer_id,
+        receive_date,
+        return_date,
+        rental_amount,
+        deposit_amount,
+        discount,
+        final_amount,
+        note,
+        status,
+        payment_status,
+        payment_deadline
+    )
+    VALUES(
+        ?, ?, ?, ?, ?, 0, ?, ?, ?, ?,
+        DATE_ADD(NOW(), INTERVAL 15 MINUTE)
+    )
+");
+
+if(!$stmt) {
+    throw new Exception('Không thể tạo phiếu thuê: '.$conn->error);
+}
+
+$stmt->bind_param(
+    'issdddsss',
+    $customerId,
+    $receiveMin,
+    $returnMax,
+    $rentTotal,
+    $depositTotal,
+    $final,
+    $note,
+    $status,
+    $pstatus
+);
+
+$stmt->execute();
+$rentalId = $conn->insert_id;
     $ist=$conn->prepare("INSERT INTO rental_items(rental_id,costume_id,quantity,selected_size,unit_price,rental_days,subtotal,deposit_amount,condition_out) VALUES(?,?,?,?,?,?,?,?,?)");
     if(!$ist) throw new Exception('Không thể lưu chi tiết phiếu: '.$conn->error);
     foreach($items as $it){
@@ -83,10 +328,49 @@ if($_SERVER['REQUEST_METHOD']==='POST' && isset($_POST['create_pending'])){
       $ist->bind_param('iiisdddds',$rentalId,$it['costume_id'],$it['qty'],$it['size'],$it['unit'],$it['days'],$it['subtotal'],$it['dep'],$cond);
       $ist->execute();
     }
-    $rentalCode='PT'.str_pad((string)$rentalId,5,'0',STR_PAD_LEFT);
-    $depositTxn=$rentalCode.'_'.($custPhone!==''?$custPhone:$customerId);
-    $expiresAt=time()+15*60;
-    $conn->commit();
+$rentalCode = 'PT'.str_pad((string)$rentalId,5,'0',STR_PAD_LEFT);
+$depositTxn = $rentalCode.'_'.($custPhone!==''?$custPhone:$customerId);
+$expiresAt = time()+15*60;
+
+// Tạo giao dịch đặt cọc ở trạng thái chờ thanh toán
+$ptype = 'deposit';
+$pmethod = 'bank';
+$pstatus = 'pending';
+$pnote = 'Đặt cọc online bằng QR - Chờ thanh toán';
+
+$pst = $conn->prepare("
+    INSERT INTO payments(
+        rental_id,
+        amount,
+        payment_type,
+        payment_method,
+        transaction_code,
+        status,
+        paid_at,
+        note
+    )
+    VALUES (?, ?, ?, ?, ?, ?, NULL, ?)
+");
+
+if (!$pst) {
+    throw new Exception('Không thể tạo giao dịch thanh toán: '.$conn->error);
+}
+
+$pst->bind_param(
+    'idsssss',
+    $rentalId,
+    $depositTotal,
+    $ptype,
+    $pmethod,
+    $depositTxn,
+    $pstatus,
+    $pnote
+);
+
+$pst->execute();
+
+// Chỉ commit khi cả phiếu thuê và giao dịch thanh toán đều được tạo
+$conn->commit();
     $_SESSION['pending_rental']=['rental_id'=>$rentalId,'customer_id'=>$customerId,'rental_code'=>$rentalCode,'deposit_txn'=>$depositTxn,'deposit_amount'=>$depositTotal,'rent_amount'=>$rentTotal,'expires_at'=>$expiresAt,'delivery'=>$delivery];
     $pending=$_SESSION['pending_rental']; $created=true;
   }catch(Throwable $e){ @$conn->rollback(); $error=$e->getMessage(); }
