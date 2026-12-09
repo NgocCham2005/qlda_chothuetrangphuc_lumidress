@@ -3,26 +3,12 @@
 session_start();
 require_once '../config.php';
 
+// Nếu đã đăng nhập thì vào trang vận hành
 if (isset($_SESSION['admin']['id'])) {
-    $adminId = (int)$_SESSION['admin']['id'];
-
-    $stmt = $conn->prepare("
-        SELECT role_id
-        FROM admin_roles
-        WHERE admin_id = ?
-        LIMIT 1
-    ");
-    $stmt->bind_param('i', $adminId);
-    $stmt->execute();
-    $role = $stmt->get_result()->fetch_assoc();
-
-    if ((int)($role['role_id'] ?? 0) === 1) {
-        header('Location: admins.php');
-    } else {
-        header('Location: index.php');
-    }
+    header('Location: index.php');
     exit;
 }
+
 $error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -49,26 +35,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         session_regenerate_id(true);
 
         $_SESSION['admin'] = [
-            'id' => $admin['id'],
+            'id' => (int)$admin['id'],
             'fullname' => $admin['fullname'],
             'username' => $admin['username']
         ];
-$roleStmt = $conn->prepare("
-    SELECT role_id
-    FROM admin_roles
-    WHERE admin_id = ?
-    LIMIT 1
-");
-$roleStmt->bind_param('i', $admin['id']);
-$roleStmt->execute();
-$role = $roleStmt->get_result()->fetch_assoc();
 
-if ((int)($role['role_id'] ?? 0) === 1) {
-    header('Location: admins.php');
-} else {
-    header('Location: index.php');
-}
-exit;
+        header('Location: index.php');
+        exit;
     }
 }
 ?>
@@ -98,7 +71,7 @@ exit;
 </div>
 <form method="post" class="login-card">
 <div class="login-card-head">
-<span>Quản trị viên</span>
+<span>Nhân viên vận hành kinh doanh</span>
 <h2>Đăng nhập hệ thống</h2>
 <p>Nhập thông tin tài khoản để tiếp tục.</p>
 </div>

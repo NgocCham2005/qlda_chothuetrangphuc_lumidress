@@ -18,10 +18,10 @@ $role = $stmt->get_result()->fetch_assoc();
 $_SESSION['admin']['role_id'] = (int)($role['id'] ?? 0);
 $_SESSION['admin']['role_name'] = $role['name'] ?? 'Chưa được phân quyền';
 
-// Chỉ Thu ngân và Nhân viên kiểm đồ được vào khu vực vận hành kinh doanh
-if (!in_array($_SESSION['admin']['role_id'], [2, 3], true)) {
+// Cho phép cả Quản trị viên, Thu ngân và Nhân viên kiểm đồ
+if (!in_array($_SESSION['admin']['role_id'], [1, 2, 3], true)) {
     http_response_code(403);
-    exit('Bạn không có quyền truy cập khu vực vận hành kinh doanh.');
+    exit('Tài khoản chưa được phân quyền truy cập khu vực vận hành.');
 }
 
 // Tiêu đề trang

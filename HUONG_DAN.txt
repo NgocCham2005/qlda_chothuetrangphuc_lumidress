@@ -9,3 +9,5 @@ Cài đặt:
 Đăng nhập:
 Tài khoản: admin
 Mật khẩu: 123456
+
+Truy cập trang Quản trị hệ thống qua tên system_admin
