@@ -3,11 +3,26 @@
 session_start();
 require_once '../config.php';
 
-if (isset($_SESSION['admin'])) {
-    header('Location: index.php');
+if (isset($_SESSION['admin']['id'])) {
+    $adminId = (int)$_SESSION['admin']['id'];
+
+    $stmt = $conn->prepare("
+        SELECT role_id
+        FROM admin_roles
+        WHERE admin_id = ?
+        LIMIT 1
+    ");
+    $stmt->bind_param('i', $adminId);
+    $stmt->execute();
+    $role = $stmt->get_result()->fetch_assoc();
+
+    if ((int)($role['role_id'] ?? 0) === 1) {
+        header('Location: admins.php');
+    } else {
+        header('Location: index.php');
+    }
     exit;
 }
-
 $error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -38,9 +53,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'fullname' => $admin['fullname'],
             'username' => $admin['username']
         ];
+$roleStmt = $conn->prepare("
+    SELECT role_id
+    FROM admin_roles
+    WHERE admin_id = ?
+    LIMIT 1
+");
+$roleStmt->bind_param('i', $admin['id']);
+$roleStmt->execute();
+$role = $roleStmt->get_result()->fetch_assoc();
 
-        header('Location: index.php');
-        exit;
+if ((int)($role['role_id'] ?? 0) === 1) {
+    header('Location: admins.php');
+} else {
+    header('Location: index.php');
+}
+exit;
     }
 }
 ?>

@@ -8,8 +8,8 @@ require_once '../config.php';
 
 // Kiểm tra đăng nhập
 if (!isset($_SESSION['admin']['id'])) {
-    http_response_code(403);
-    exit('Vui lòng đăng nhập.');
+    header('Location: login.php');
+    exit;
 }
 
 $adminId = (int) $_SESSION['admin']['id'];

@@ -18,6 +18,12 @@ $role = $stmt->get_result()->fetch_assoc();
 $_SESSION['admin']['role_id'] = (int)($role['id'] ?? 0);
 $_SESSION['admin']['role_name'] = $role['name'] ?? 'Chưa được phân quyền';
 
+// Chỉ Thu ngân và Nhân viên kiểm đồ được vào khu vực vận hành kinh doanh
+if (!in_array($_SESSION['admin']['role_id'], [2, 3], true)) {
+    http_response_code(403);
+    exit('Bạn không có quyền truy cập khu vực vận hành kinh doanh.');
+}
+
 // Tiêu đề trang
 $currentPage = strtolower(basename($_SERVER['PHP_SELF']));
 
@@ -29,8 +35,8 @@ $pageTitles = [
     'rentals.php' => 'Phiếu thuê',
     'payments.php' => 'Thanh toán',
     'schedule.php' => 'Lịch thuê',
-    'admins.php' => 'Quản lý tài khoản',
-    'shop_bank.php' => 'Ngân hàng'
+    'shop_bank.php' => 'Ngân hàng',
+    'account.php' => 'Tài khoản'
 ];
 
 $pageTitle = $pageTitles[$currentPage] ?? 'Quản trị Lumi Dress';
@@ -62,13 +68,10 @@ $pageTitle = $pageTitles[$currentPage] ?? 'Quản trị Lumi Dress';
 <a class="<?= $currentPage==='customers.php'?'active':'' ?>" href="customers.php"><i class="fas fa-users"></i><span>Khách hàng</span></a>
 <a class="<?= $currentPage==='payments.php'?'active':'' ?>" href="payments.php"><i class="fas fa-wallet"></i><span>Thanh toán</span></a>
 <a class="<?= $currentPage==='shop_bank.php'?'active':'' ?>" href="shop_bank.php"><i class="fas fa-university"></i><span>Ngân hàng</span></a>
-<?php if ((int)($_SESSION['admin']['role_id'] ?? 0) === 1): ?>
-<a class="<?= $currentPage === 'admins.php' ? 'active' : '' ?>"
-   href="admins.php">
-    <i class="fas fa-user-gear"></i>
-    <span>Quản lý tài khoản</span>
+<a class="<?= $currentPage==='account.php'?'active':'' ?>" href="account.php">
+    <i class="fas fa-user-cog"></i>
+    <span>Tài khoản</span>
 </a>
-<?php endif; ?>
 </nav>
 <div class="sidebar-user">
 <div class="sidebar-avatar"><i class="fas fa-user-shield"></i></div>
