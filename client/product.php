@@ -52,6 +52,22 @@ if (!$product) {
   exit;
 }
 
+/* ---------- Đánh giá sản phẩm ---------- */
+$reviewStmt = $conn->prepare(
+  "SELECT r.rating, r.comment, r.created_at, c.fullname AS customer_name
+   FROM reviews r
+   INNER JOIN customers c ON c.id = r.customer_id
+   WHERE r.costume_id = ? AND r.status = 1
+   ORDER BY r.created_at DESC"
+);
+$reviewStmt->bind_param('i', $id);
+$reviewStmt->execute();
+$reviews = $reviewStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+$reviewCount = count($reviews);
+$reviewAverage = $reviewCount
+  ? array_sum(array_column($reviews, 'rating')) / $reviewCount
+  : 0;
+
 /* ---------- Trạng thái & ảnh ---------- */
 $stock       = (int)$product['quantity'];
 $isAvailable = ($product['status'] === 'available' && $stock > 0);
@@ -104,7 +120,7 @@ $pageTitle = $product['name'] . ' – Lumi Dress';
 include 'header.php';
 ?>
 <!-- CSS riêng của trang chi tiết (nạp sau client.css, không sửa client.css) -->
-<link rel="stylesheet" href="../assets/css/product-detail.css">
+<link rel="stylesheet" href="../assets/css/product-detail.css?v=<?= filemtime(__DIR__ . '/../assets/css/product-detail.css') ?>">
 
 <!-- Breadcrumb -->
 <div class="pd-breadcrumb">
@@ -149,8 +165,17 @@ include 'header.php';
         <h1 class="pd-title"><?= htmlspecialchars($product['name']) ?></h1>
 
         <div class="pd-rating-line">
-          <span class="pd-stars"><i class="far fa-star"></i><i class="far fa-star"></i><i class="far fa-star"></i><i class="far fa-star"></i><i class="far fa-star"></i></span>
-          <a href="#reviews">Chưa có đánh giá</a>
+          <?php if ($reviewCount > 0): ?>
+            <span class="pd-stars" aria-label="<?= number_format($reviewAverage, 1) ?> trên 5 sao">
+              <?php for ($star = 1; $star <= 5; $star++): ?>
+                <i class="<?= $star <= round($reviewAverage) ? 'fas' : 'far' ?> fa-star"></i>
+              <?php endfor; ?>
+            </span>
+            <a href="#reviews"><?= number_format($reviewAverage, 1) ?>/5 · <?= $reviewCount ?> đánh giá</a>
+          <?php else: ?>
+            <span class="pd-stars" aria-hidden="true"><i class="far fa-star"></i><i class="far fa-star"></i><i class="far fa-star"></i><i class="far fa-star"></i><i class="far fa-star"></i></span>
+            <a href="#reviews">Chưa có đánh giá</a>
+          <?php endif; ?>
           <span class="pd-code">Mã: <?= htmlspecialchars($product['code'] ?? ('SP' . str_pad((string)($product['id'] ?? 0), 5, '0', STR_PAD_LEFT))) ?></span>
         </div>
 
@@ -246,16 +271,47 @@ include 'header.php';
   </div>
 </section>
 
-<!-- Đánh giá
-     TODO: hiện chưa có bảng đánh giá trong SQL nên chỉ hiển thị trạng thái trống.
-     Khi nhóm bổ sung bảng đánh giá, thay khối .rv-empty bên dưới bằng danh sách đánh giá lấy từ database. -->
 <section class="section-sm" id="reviews">
   <div class="container">
     <h2 class="pd-h2">Đánh giá của khách hàng</h2>
-    <div class="rv-empty">
-      <i class="far fa-comment-dots" aria-hidden="true"></i>
-      <p>Chưa có đánh giá nào cho trang phục này.</p>
-    </div>
+    <?php if ($reviewCount === 0): ?>
+      <div class="rv-empty">
+        <i class="far fa-comment-dots" aria-hidden="true"></i>
+        <p>Chưa có đánh giá nào cho trang phục này.</p>
+      </div>
+    <?php else: ?>
+      <div class="rv-summary">
+        <span class="rv-summary-score"><?= number_format($reviewAverage, 1) ?><small>/5</small></span>
+        <span class="rv-summary-stars" aria-label="<?= number_format($reviewAverage, 1) ?> trên 5 sao">
+          <?php for ($star = 1; $star <= 5; $star++): ?>
+            <i class="<?= $star <= round($reviewAverage) ? 'fas' : 'far' ?> fa-star"></i>
+          <?php endfor; ?>
+        </span>
+        <span class="rv-summary-count"><?= $reviewCount ?> đánh giá</span>
+      </div>
+      <div class="rv-list">
+        <?php foreach ($reviews as $review): ?>
+          <article class="rv-card">
+            <div class="rv-card-head">
+              <strong><?= htmlspecialchars($review['customer_name'] ?? 'Khách hàng', ENT_QUOTES, 'UTF-8') ?></strong>
+              <time datetime="<?= htmlspecialchars(date('c', strtotime($review['created_at']))) ?>">
+                <?= date('d/m/Y', strtotime($review['created_at'])) ?>
+              </time>
+            </div>
+            <div class="rv-card-stars" aria-label="<?= (int)$review['rating'] ?> trên 5 sao">
+              <?php for ($star = 1; $star <= 5; $star++): ?>
+                <i class="<?= $star <= (int)$review['rating'] ? 'fas' : 'far' ?> fa-star"></i>
+              <?php endfor; ?>
+            </div>
+            <?php if (!empty($review['comment'])): ?>
+              <p class="rv-card-comment"><?= nl2br(htmlspecialchars($review['comment'], ENT_QUOTES, 'UTF-8')) ?></p>
+            <?php else: ?>
+              <p class="rv-card-comment rv-card-comment-empty">Khách hàng không để lại nhận xét.</p>
+            <?php endif; ?>
+          </article>
+        <?php endforeach; ?>
+      </div>
+    <?php endif; ?>
   </div>
 </section>
 
