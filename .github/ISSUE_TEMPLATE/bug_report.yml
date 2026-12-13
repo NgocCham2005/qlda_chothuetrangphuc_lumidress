@@ -112,12 +112,12 @@ body:
   - type: dropdown
     id: muc_do
     attributes:
-      label: Mức độ nghiêm trọng
+      label: Cấp độ lỗi
       options:
-        - "Nghiêm trọng - Sập hệ thống, mất dữ liệu, sai tiền, lộ quyền"
-        - "Cao - Chức năng chính không dùng được"
-        - "Trung bình - Chức năng sai nhưng có cách khác"
-        - "Thấp - Lỗi giao diện, chính tả"
+        - "Mức 1 - Critical / Blocker - Sập hệ thống, mất dữ liệu, sai tiền, lộ quyền"
+        - "Mức 2 - Major - Chức năng chính không dùng được"
+        - "Mức 3 - Minor - Chức năng sai nhưng có cách khác"
+        - "Mức 4 - Cosmetic / Suggestion - Lỗi giao diện, chính tả"
     validations:
       required: true
 
@@ -127,10 +127,9 @@ body:
       label: Vai trò tài khoản kiểm thử
       options:
         - "Khách chưa đăng nhập"
-        - "Khách hàng (customer)"
-        - "Quản trị viên (role 1)"
-        - "Thu ngân (role 2)"
-        - "Nhân viên kiểm đồ (role 3)"
+        - "Khách hàng"
+        - "Quản trị viên"
+        - "Nhân viên/Chủ cửa hàng"
     validations:
       required: true
 
