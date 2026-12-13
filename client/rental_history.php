@@ -437,6 +437,25 @@ document.addEventListener('submit', async function(e) {
 
     e.preventDefault();
 
+    const reasonInput = form.querySelector('.cancel-reason-input');
+    const reason = reasonInput.value.trim();
+    const reasonLength = Array.from(reason).length;
+    const reasonError = form.querySelector('.cancel-reason-error');
+
+    if (reasonLength === 0) {
+        reasonError.textContent = 'Vui lòng nhập lý do hủy thuê.';
+        reasonError.hidden = false;
+        return;
+    }
+
+    if (reasonLength < 5) {
+        reasonError.textContent = 'Lý do hủy phải có ít nhất 5 ký tự, không tính khoảng trắng.';
+        reasonError.hidden = false;
+        return;
+    }
+
+    reasonError.hidden = true;
+
     const submitButton = form.querySelector('button[type="submit"]');
 
     if (submitButton) {
@@ -501,8 +520,6 @@ document.addEventListener('submit', async function(e) {
 
         oldDetail.replaceWith(updatedDetail);
 
-        window.scrollTo(0, 0);
-
     } catch (error) {
 
         alert(error.message);
@@ -516,6 +533,14 @@ document.addEventListener('submit', async function(e) {
 
     }
 
+});
+
+document.addEventListener('input', function(e) {
+    const reasonInput = e.target.closest('.cancel-request-form .cancel-reason-input');
+    if (!reasonInput) return;
+
+    const reasonError = reasonInput.form.querySelector('.cancel-reason-error');
+    reasonError.hidden = true;
 });
 
     // =====================================

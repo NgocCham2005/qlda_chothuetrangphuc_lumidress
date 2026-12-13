@@ -11,6 +11,7 @@
   var receive = $('pdReceive'), ret = $('pdReturn'), qtyInput = $('pdQty');
   var minus = $('pdMinus'), plus = $('pdPlus'), addBtn = $('pdAdd'), buyBtn = $('pdBuy');
   var elDays = $('pdDays'), elRent = $('pdRentTotal'), elDeposit = $('pdDepositTotal'), elGrand = $('pdGrand');
+  var qtyLimitNotified = false;
 
   function toast(msg, type) {
     if (window.showToast) window.showToast(msg, type);
@@ -48,7 +49,15 @@
   function clampQty() {
     var v = parseInt(qtyInput.value, 10);
     if (isNaN(v) || v < 1) v = 1;
-    if (v > cfg.maxQty) v = cfg.maxQty;
+    if (v > cfg.maxQty) {
+      if (!qtyLimitNotified) {
+        toast('Số lượng thuê không được vượt quá ' + cfg.maxQty + ' bộ còn trong kho.', 'error');
+        qtyLimitNotified = true;
+      }
+      v = cfg.maxQty;
+    } else {
+      qtyLimitNotified = false;
+    }
     qtyInput.value = v;
     return v;
   }
@@ -95,7 +104,10 @@
     minus.addEventListener('click', function () { qtyInput.value = clampQty() - 1; refresh(); });
     plus.addEventListener('click', function () {
       var v = clampQty();
-      if (v >= cfg.maxQty) toast('Chỉ còn ' + cfg.maxQty + ' bộ trong kho.', 'error');
+      if (v >= cfg.maxQty) {
+        toast('Số lượng thuê không được vượt quá ' + cfg.maxQty + ' bộ còn trong kho.', 'error');
+        return;
+      }
       qtyInput.value = v + 1;
       refresh();
     });

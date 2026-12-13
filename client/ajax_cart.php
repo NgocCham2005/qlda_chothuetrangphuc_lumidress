@@ -35,10 +35,12 @@ if($action==='add'){
     echo json_encode(['ok'=>false,'message'=>'Vui lòng chọn ngày nhận/trả hợp lệ']); exit;
   }
   $avail=available_quantity($conn,$id,$receive,$ret,0);
-  if($avail < $qty){ echo json_encode(['ok'=>false,'message'=>'Sản phẩm không đủ số lượng trống trong thời gian đã chọn']); exit; }
   $key=$id.'_'.$receive.'_'.$ret;
-  if(isset($cart[$key])){ $cart[$key]['qty'] += $qty; } else { $cart[$key]=['id'=>$id,'qty'=>$qty,'receive'=>$receive,'return'=>$ret]; }
-  if($cart[$key]['qty'] > $avail) $cart[$key]['qty']=$avail;
+  $requestedQty=$qty + (int)($cart[$key]['qty']??0);
+  if($requestedQty > $avail){
+    echo json_encode(['ok'=>false,'message'=>'Số lượng thuê vượt quá tồn kho còn trống (tối đa '.$avail.' bộ) trong thời gian đã chọn.'], JSON_UNESCAPED_UNICODE); exit;
+  }
+  $cart[$key]=['id'=>$id,'qty'=>$requestedQty,'receive'=>$receive,'return'=>$ret];
   echo json_encode(['ok'=>true,'message'=>'Đã thêm vào giỏ thuê','cart'=>cart_summary($conn,$cart)], JSON_UNESCAPED_UNICODE); exit;
 }
 
@@ -56,11 +58,13 @@ if($action==='update'){
   }
   $avail=available_quantity($conn,$id,$receive,$ret,0);
   if($avail < 1){ echo json_encode(['ok'=>false,'message'=>'Sản phẩm không còn trống trong thời gian đã chọn'], JSON_UNESCAPED_UNICODE); exit; }
-  if($qty > $avail) $qty=$avail;
   $newKey=$id.'_'.$receive.'_'.$ret;
+  $mergedQty=$qty + (($newKey !== $key) ? (int)($cart[$newKey]['qty']??0) : 0);
+  if($mergedQty > $avail){
+    echo json_encode(['ok'=>false,'message'=>'Số lượng thuê vượt quá tồn kho còn trống (tối đa '.$avail.' bộ) trong thời gian đã chọn.'], JSON_UNESCAPED_UNICODE); exit;
+  }
   unset($cart[$key]);
-  if(isset($cart[$newKey])){ $cart[$newKey]['qty']=min($avail, ((int)$cart[$newKey]['qty'])+$qty); }
-  else { $cart[$newKey]=['id'=>$id,'qty'=>$qty,'receive'=>$receive,'return'=>$ret]; }
+  $cart[$newKey]=['id'=>$id,'qty'=>$mergedQty,'receive'=>$receive,'return'=>$ret];
   echo json_encode(['ok'=>true,'message'=>'Đã cập nhật giỏ thuê','cart'=>cart_summary($conn,$cart)], JSON_UNESCAPED_UNICODE); exit;
 }
 

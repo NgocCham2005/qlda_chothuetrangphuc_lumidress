@@ -25,8 +25,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = 'Số điện thoại không hợp lệ.';
         } elseif ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $error = 'Email không hợp lệ.';
-        } elseif ($identity !== '' && !preg_match('/^[0-9]{9,12}$/', $identity)) {
-            $error = 'Số CCCD không hợp lệ.';
+        } elseif ($identity !== '' && !preg_match('/^[0-9]{12}$/', $identity)) {
+            $error = 'Số CCCD phải gồm đúng 12 chữ số.';
         } elseif (
             strlen($password) < 8 ||
             !preg_match('/[A-Z]/', $password) ||
@@ -105,7 +105,7 @@ include 'header.php';
             <div class="account-error"><?= e($error) ?></div>
         <?php endif; ?>
 
-        <form method="POST">
+        <form method="POST" novalidate>
             <?= customer_csrf_field() ?>
 
             <label>Họ và tên *</label>
@@ -120,8 +120,10 @@ include 'header.php';
             <input type="email" name="email" maxlength="100"
                    value="<?= e($_POST['email'] ?? '') ?>">
 
-            <label>Số CCCD</label>
-            <input type="text" name="identity_number" maxlength="20"
+            <label>Số CCCD (12 chữ số)</label>
+            <input type="text" name="identity_number" maxlength="12"
+                   inputmode="numeric" pattern="[0-9]{12}"
+                   title="Số CCCD phải gồm đúng 12 chữ số."
                    value="<?= e($_POST['identity_number'] ?? '') ?>">
 
             <label>Địa chỉ</label>

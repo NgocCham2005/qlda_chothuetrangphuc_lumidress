@@ -193,7 +193,7 @@ include 'header.php';
       <p>Nội dung/Mã thanh toán cọc: <strong style="color:#4b2fb6;word-break:break-all;"><?= htmlspecialchars($depositTxn!==''?$depositTxn:$rentalCode) ?></strong></p>
       <?php if($depositAmount>0): ?><p>Số tiền cọc: <strong><?= format_price($depositAmount) ?>đ</strong></p><?php endif; ?>
       <div style="margin:12px 0;"><img src="<?= htmlspecialchars($qrUrl) ?>" alt="QR mã cọc" width="180" height="180" style="border-radius:8px;background:#fff;padding:6px;"></div>
-      <p><a href="profile.php" style="color:var(--primary)">Xem phiếu thuê của tôi</a> · <a href="products.php" style="color:var(--primary)">Tiếp tục xem trang phục</a></p>
+      <p><a href="rental_detail.php?id=<?= (int)$rentalId ?>" style="color:var(--primary)">Xem phiếu thuê của tôi</a> · <a href="products.php" style="color:var(--primary)">Tiếp tục xem trang phục</a></p>
     </div>
   <?php else: ?>
     <div class="alert alert-danger"><?= htmlspecialchars($error?:'Không thể xử lý thanh toán.') ?></div>

@@ -2579,6 +2579,11 @@ textarea {
     color: #23865b;
 }
 
+.account-alert-info {
+    background: #eef5fb;
+    color: #35617f;
+}
+
 /* RENTAL STATISTICS */
 
 .rental-stat-grid {

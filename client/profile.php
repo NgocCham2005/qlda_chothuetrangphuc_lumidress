@@ -10,6 +10,7 @@ if (empty($_SESSION['customer_id'])) {
 $customerId = (int)$_SESSION['customer_id'];
 $error = '';
 $success = '';
+$info = '';
 
 // Xác định tab đang hiển thị
 $openRentalId = isset($_GET['rental_id']) ? (int)$_GET['rental_id'] : 0;
@@ -122,8 +123,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     );
 
                     if ($update->execute()) {
-                        $_SESSION['customer_name'] = $fullname;
-                        $success = 'Cập nhật thông tin cá nhân thành công!';
+                        if ($update->affected_rows > 0) {
+                            $_SESSION['customer_name'] = $fullname;
+                            $success = 'Cập nhật thông tin cá nhân thành công!';
+                        } else {
+                            $info = 'Không có thay đổi nào để lưu.';
+                        }
 
                         $stmt = $conn->prepare(
                             "SELECT id, fullname, phone, email,
@@ -239,6 +244,12 @@ include 'header.php';
         <?php if ($error): ?>
             <div class="account-alert account-alert-error">
                 <?= profile_h($error) ?>
+            </div>
+        <?php endif; ?>
+
+        <?php if ($info): ?>
+            <div class="account-alert account-alert-info">
+                <?= profile_h($info) ?>
             </div>
         <?php endif; ?>
 

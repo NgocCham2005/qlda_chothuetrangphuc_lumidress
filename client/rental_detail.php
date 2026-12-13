@@ -6,6 +6,7 @@ require_customer_login();
 $customerId = (int)$_SESSION['customer_id'];
 $rentalId = (int)($_GET['id'] ?? 0);
 $error = '';
+$cancelReasonError = '';
 
 $isAjax = isset($_GET['ajax']) && $_GET['ajax'] === '1';
 $reviewSuccess = isset($_GET['review']) && $_GET['review'] === 'success';
@@ -47,8 +48,12 @@ if (
 
     $reason = trim($_POST['cancel_reason'] ?? '');
 
-    if (mb_strlen($reason) < 5 || mb_strlen($reason) > 500) {
-        $error = 'Lý do hủy phải từ 5 đến 500 ký tự.';
+    if ($reason === '') {
+        $cancelReasonError = 'Vui lòng nhập lý do hủy thuê.';
+    } elseif (mb_strlen($reason) < 5) {
+        $cancelReasonError = 'Lý do hủy phải có ít nhất 5 ký tự, không tính khoảng trắng.';
+    } elseif (mb_strlen($reason) > 500) {
+        $cancelReasonError = 'Lý do hủy không được vượt quá 500 ký tự.';
     } else {
         try {
             $conn->begin_transaction();
@@ -161,7 +166,7 @@ if (
     if ($itemId <= 0) {
         $error = 'Trang phục không hợp lệ.';
     } elseif ($rating < 1 || $rating > 5) {
-        $error = 'Đánh giá phải từ 1 đến 5 sao.';
+        $error = 'Vui lòng chọn số sao từ 1 đến 5 trước khi gửi đánh giá.';
     } elseif (mb_strlen($comment) > 500) {
         $error = 'Nội dung đánh giá tối đa 500 ký tự.';
     } else {
@@ -445,6 +450,12 @@ if (!$isAjax) {
     font-weight: 700 !important;
 }
 
+#rental-detail-content .review-rating-error {
+    margin: 0 !important;
+    color: #bd4655 !important;
+    font-size: 13px !important;
+}
+
 #rental-detail-content .review-form select,
 #rental-detail-content .review-form textarea {
     display: block !important;
@@ -621,6 +632,12 @@ if (!$isAjax) {
 
 .cancel-reason-input::placeholder {
     color: #a8a1bd;
+}
+
+#rental-detail-content .cancel-reason-error {
+    margin: -4px 0 0 !important;
+    color: #bd4655 !important;
+    font-size: 13px !important;
 }
 
 .cancel-reason-input:focus {
@@ -911,6 +928,10 @@ if (!$isAjax) {
                                             </option>
                                         </select>
 
+                                        <p class="review-rating-error" role="alert" hidden>
+                                            Vui lòng chọn số sao trước khi gửi đánh giá.
+                                        </p>
+
                                     </div>
 
                                     <div class="review-form-group">
@@ -1129,6 +1150,7 @@ $canResumeDeposit = (
                 </p>
 
                 <form method="POST"
+                     class="cancel-request-form"
                      action="<?= htmlspecialchars($_SERVER['SCRIPT_NAME'], ENT_QUOTES, 'UTF-8') ?>?id=<?= $rentalId ?><?= $isAjax ? '&ajax=1' : '' ?>">
 
                     <?php customer_csrf_field(); ?>
@@ -1143,10 +1165,12 @@ $canResumeDeposit = (
                         name="cancel_reason"
                         class="cancel-reason-input"
                         placeholder="Vui lòng nhập lý do bạn muốn hủy phiếu thuê..."
-                        minlength="5"
                         maxlength="500"
-                        required
                     ></textarea>
+
+                    <p class="cancel-reason-error" role="alert" <?= $cancelReasonError === '' ? 'hidden' : '' ?>>
+                        <?= htmlspecialchars($cancelReasonError, ENT_QUOTES, 'UTF-8') ?>
+                    </p>
 
                     <button type="submit" class="cancel-submit">
                         <i class="fas fa-paper-plane"></i>
@@ -1236,6 +1260,70 @@ document.addEventListener('submit', async function(e) {
         button.innerHTML = '<i class="fas fa-paper-plane"></i> Gửi đánh giá';
     }
 
+});
+
+document.addEventListener('invalid', function(e) {
+    const rating = e.target;
+    if (!rating.matches('.review-form select[name="rating"]')) {
+        return;
+    }
+
+    const form = rating.closest('.review-form');
+    const message = form.querySelector('.review-rating-error');
+    if (message) {
+        message.hidden = false;
+    }
+    rating.setCustomValidity('Vui lòng chọn số sao trước khi gửi đánh giá.');
+}, true);
+
+document.addEventListener('change', function(e) {
+    const rating = e.target;
+    if (!rating.matches('.review-form select[name="rating"]')) {
+        return;
+    }
+
+    rating.setCustomValidity('');
+    const message = rating.closest('.review-form').querySelector('.review-rating-error');
+    if (message) {
+        message.hidden = Boolean(rating.value);
+    }
+});
+
+document.addEventListener('submit', function(e) {
+    const form = e.target.closest('.cancel-request-form');
+    if (!form) {
+        return;
+    }
+
+    const reasonInput = form.querySelector('.cancel-reason-input');
+    const reason = reasonInput.value.trim();
+    const reasonLength = Array.from(reason).length;
+    const message = form.querySelector('.cancel-reason-error');
+
+    if (reasonLength === 0) {
+        message.textContent = 'Vui lòng nhập lý do hủy thuê.';
+    } else if (reasonLength < 5) {
+        message.textContent = 'Lý do hủy phải có ít nhất 5 ký tự, không tính khoảng trắng.';
+    } else {
+        message.hidden = true;
+        reasonInput.removeAttribute('aria-invalid');
+        return;
+    }
+
+    e.preventDefault();
+    message.hidden = false;
+    reasonInput.setAttribute('aria-invalid', 'true');
+    reasonInput.focus();
+});
+
+document.addEventListener('input', function(e) {
+    if (!e.target.matches('.cancel-request-form .cancel-reason-input')) {
+        return;
+    }
+
+    const message = e.target.closest('.cancel-request-form').querySelector('.cancel-reason-error');
+    message.hidden = true;
+    e.target.removeAttribute('aria-invalid');
 });
 
 </script>
