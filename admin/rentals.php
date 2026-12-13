@@ -205,17 +205,35 @@ if(isset($_POST['save_rental'])){
     if(strtotime($returnDate)<strtotime($receiveDate))throw new Exception('Ngày trả phải bằng hoặc sau ngày nhận');
     if(!$costumeIds)throw new Exception('Vui lòng chọn ít nhất một trang phục');
     $days=rental_days_count($receiveDate,$returnDate);
-    $items=[];$rentalTotal=0;$depositTotal=0;$seen=[];
+    $selectedItems=[];$requestedQuantities=[];
     foreach($costumeIds as $index=>$costumeIdRaw){
         $costumeId=(int)$costumeIdRaw;$qty=max(1,(int)($quantities[$index]??1));
-        if($costumeId<=0||isset($seen[$costumeId]))continue;
-        $seen[$costumeId]=true;
+        if($costumeId<=0)continue;
+        $size=trim($sizes[$index]??'');
+        $condition=trim($conditions[$index]??'Tốt');
+        $requestedQuantities[$costumeId]=($requestedQuantities[$costumeId]??0)+$qty;
+        $groupKey=json_encode([$costumeId,$size,$condition],JSON_UNESCAPED_UNICODE);
+        if(!isset($selectedItems[$groupKey])){
+            $selectedItems[$groupKey]=[
+                'costume_id'=>$costumeId,
+                'quantity'=>0,
+                'size'=>$size,
+                'condition_out'=>$condition,
+            ];
+        }
+        $selectedItems[$groupKey]['quantity']+=$qty;
+    }
+
+    $items=[];$rentalTotal=0;$depositTotal=0;
+    foreach($selectedItems as $selection){
+        $costumeId=$selection['costume_id'];
+        $qty=$selection['quantity'];
         $stmt=$conn->prepare("SELECT id,name,size,rental_price,deposit,status FROM costumes WHERE id=?");$stmt->bind_param('i',$costumeId);$stmt->execute();$costume=$stmt->get_result()->fetch_assoc();
         if(!$costume)throw new Exception('Trang phục không tồn tại');
         $available=available_quantity($conn,$costumeId,$receiveDate,$returnDate,$id);
-        if($available<$qty)throw new Exception($costume['name'].' chỉ còn '.$available.' sản phẩm trống trong thời gian đã chọn');
+        if($available<$requestedQuantities[$costumeId])throw new Exception($costume['name'].' chỉ còn '.$available.' sản phẩm trống trong thời gian đã chọn');
         $unitPrice=(float)$costume['rental_price'];$subtotal=$unitPrice*$qty*$days;$itemDeposit=(float)$costume['deposit']*$qty;
-        $items[]=['costume_id'=>$costumeId,'quantity'=>$qty,'size'=>trim($sizes[$index]??$costume['size']),'unit_price'=>$unitPrice,'days'=>$days,'subtotal'=>$subtotal,'deposit'=>$itemDeposit,'condition_out'=>trim($conditions[$index]??'Tốt')];
+        $items[]=['costume_id'=>$costumeId,'quantity'=>$qty,'size'=>$selection['size']!==''?$selection['size']:$costume['size'],'unit_price'=>$unitPrice,'days'=>$days,'subtotal'=>$subtotal,'deposit'=>$itemDeposit,'condition_out'=>$selection['condition_out']];
         $rentalTotal+=$subtotal;$depositTotal+=$itemDeposit;
     }
     if(!$items)throw new Exception('Danh sách trang phục không hợp lệ');

@@ -55,6 +55,9 @@ function save_costume_image(array $file, string $current = ''): string {
 }
 
 $error = '';
+$success = (($_GET['deleted'] ?? '') === '1')
+    ? 'Xóa trang phục thành công.'
+    : '';
 
 try {
 
@@ -296,7 +299,7 @@ try {
 
         log_activity($conn, (int)($_SESSION['admin']['id'] ?? 0), 'DELETE_COSTUME', "Xóa trang phục ID #{$id}.");
 
-        header('Location: costumes.php');
+        header('Location: costumes.php?deleted=1');
         exit;
     }
 
@@ -391,6 +394,11 @@ $categoriesModal = $conn->query("
 <?php if ($error): ?>
     <div class="alert alert-danger">
         <?= htmlspecialchars($error) ?>
+    </div>
+<?php endif; ?>
+<?php if ($success): ?>
+    <div class="alert alert-success" role="status">
+        <?= htmlspecialchars($success, ENT_QUOTES, 'UTF-8') ?>
     </div>
 <?php endif; ?>
 
