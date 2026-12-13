@@ -1,0 +1,162 @@
+name: "Báo cáo lỗi (Bug Report)"
+description: "Ghi nhận lỗi phát hiện khi chạy kịch bản kiểm thử Lumi Dress"
+title: "[BUG][Mã TC] Mô tả ngắn lỗi"
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Mỗi issue chỉ ghi **một lỗi**. Thông tin lấy theo đúng dòng test case trong **TÀI LIỆU KIỂM THỬ**.
+        **Không ghi mật khẩu** tài khoản kiểm thử vào issue.
+
+  - type: input
+    id: ma_loi
+    attributes:
+      label: Mã lỗi
+      description: Ghi lại đúng mã này vào cột "Mã lỗi" trong sheet
+      placeholder: "BUG_LD03_01"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: chuc_nang
+    attributes:
+      label: Tên màn hình / Tên chức năng
+      options:
+        - "LD01 - Quản lý tài khoản khách hàng"
+        - "LD02 - Quản lý xem và tìm kiếm sản phẩm"
+        - "LD03 - Quản lý đặt thuê"
+        - "LD04 - Quản lý thanh toán"
+        - "LD05 - Quản lý theo dõi lịch sử thuê"
+        - "LD06 - Quản lý tài khoản nhân viên"
+        - "LD07 - Quản lý khách hàng"
+        - "LD08 - Quản lý danh mục"
+        - "LD09 - Quản lý sản phẩm"
+        - "LD10 - Quản lý phiếu thuê"
+        - "LD11 - Quản lý thanh toán"
+        - "LD13 - Quản lý tài khoản nhân viên"
+    validations:
+      required: true
+
+  - type: input
+    id: ma_test_case
+    attributes:
+      label: Mã trường hợp kiểm thử
+      description: Chép đúng mã trong sheet
+      placeholder: "LD03_15"
+    validations:
+      required: true
+
+  - type: input
+    id: muc_dich
+    attributes:
+      label: Mục đích kiểm thử
+      placeholder: "Kiểm tra lựa chọn ngày nhận bằng Date Picker"
+    validations:
+      required: true
+
+  - type: textarea
+    id: tien_dieu_kien
+    attributes:
+      label: Tiền điều kiện
+      placeholder: "Người dùng đang ở trang Giỏ thuê"
+    validations:
+      required: true
+
+  - type: textarea
+    id: cac_buoc
+    attributes:
+      label: Các bước thực hiện
+      placeholder: |
+        1. Nhấn vào trường Ngày nhận
+        2. Chọn một ngày hợp lệ
+    validations:
+      required: true
+
+  - type: textarea
+    id: ket_qua_mong_muon
+    attributes:
+      label: Kết quả mong muốn
+    validations:
+      required: true
+
+  - type: textarea
+    id: ket_qua_hien_tai
+    attributes:
+      label: Kết quả hiện tại
+      description: Hệ thống đang làm gì? Chép nguyên văn thông báo lỗi nếu có
+    validations:
+      required: true
+
+  - type: dropdown
+    id: lan_kiem_thu
+    attributes:
+      label: Lần kiểm thử
+      options:
+        - "Lần 1"
+        - "Lần 2"
+        - "Lần 3"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: trang_thai
+    attributes:
+      label: Kết quả kiểm thử
+      options:
+        - "F - Không đạt"
+        - "PE - Đang xem xét"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: muc_do
+    attributes:
+      label: Mức độ nghiêm trọng
+      options:
+        - "Nghiêm trọng - Sập hệ thống, mất dữ liệu, sai tiền, lộ quyền"
+        - "Cao - Chức năng chính không dùng được"
+        - "Trung bình - Chức năng sai nhưng có cách khác"
+        - "Thấp - Lỗi giao diện, chính tả"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: vai_tro
+    attributes:
+      label: Vai trò tài khoản kiểm thử
+      options:
+        - "Khách chưa đăng nhập"
+        - "Khách hàng (customer)"
+        - "Quản trị viên (role 1)"
+        - "Thu ngân (role 2)"
+        - "Nhân viên kiểm đồ (role 3)"
+    validations:
+      required: true
+
+  - type: input
+    id: moi_truong
+    attributes:
+      label: Môi trường kiểm thử
+      value: "Máy local"
+    validations:
+      required: true
+
+  - type: input
+    id: trinh_duyet
+    attributes:
+      label: Trình duyệt
+      placeholder: "Chrome"
+    validations:
+      required: true
+
+  - type: textarea
+    id: minh_chung
+    attributes:
+      label: Ảnh / video minh chứng
+      description: Kéo thả hoặc dán ảnh vào đây
+
+  - type: textarea
+    id: ghi_chu
+    attributes:
+      label: Ghi chú
