@@ -246,17 +246,17 @@ $accounts = $conn->query("
 
         <a href="admins.php" class="system-nav-item active">
             <i class="fas fa-users-cog"></i>
-            <span>Quản lý tài khoản</span>
+            <span>QL tài khoản</span>
         </a>
 
         <a href="roles.php" class="system-nav-item">
             <i class="fas fa-user-shield"></i>
-            <span>Quản lý phân quyền</span>
+            <span>QL phân quyền</span>
         </a>
 
         <a href="activity_logs.php" class="system-nav-item">
             <i class="fas fa-clipboard-list"></i>
-            <span>Quản lý nhật ký hệ thống</span>
+            <span>QL nhật ký hệ thống</span>
         </a>
 
     </nav>
@@ -283,7 +283,7 @@ $accounts = $conn->query("
 
     <div class="system-content">
 
-        <h3 class="system-heading">Quản lý tài khoản</h3>
+        <h3 class="system-heading">QL tài khoản</h3>
 
         <p class="system-subtitle">
             Tạo, theo dõi và quản lý trạng thái các tài khoản trong hệ thống Lumi Dress.

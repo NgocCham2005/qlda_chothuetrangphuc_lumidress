@@ -500,17 +500,17 @@ function build_logs_url(array $overrides = []): string {
     <nav class="system-nav">
         <a href="admins.php" class="system-nav-item">
             <i class="fas fa-users-cog"></i>
-            <span>Quản lý tài khoản</span>
+            <span>QL tài khoản</span>
         </a>
 
         <a href="roles.php" class="system-nav-item">
             <i class="fas fa-user-shield"></i>
-            <span>Quản lý phân quyền</span>
+            <span>QL phân quyền</span>
         </a>
 
         <a href="activity_logs.php" class="system-nav-item active">
             <i class="fas fa-clipboard-list"></i>
-            <span>Quản lý nhật ký hệ thống</span>
+            <span>QL nhật ký hệ thống</span>
         </a>
     </nav>
 
