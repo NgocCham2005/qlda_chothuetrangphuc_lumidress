@@ -1103,4 +1103,112 @@ document.addEventListener('keydown', function(event) {
     }
 });
 </script>
+<!-- Modal xác nhận duyệt / từ chối yêu cầu hủy thuê -->
+<div class="modal fade" id="cancelConfirmModal" tabindex="-1" aria-hidden="true" style="z-index: 1065;">
+  <div class="modal-dialog modal-dialog-centered">
+    <form method="POST" action="rentals.php" class="modal-content" style="border-radius:16px;border:none;box-shadow:0 12px 32px rgba(0,0,0,0.18);">
+      <div class="modal-header" style="border-bottom:1px solid #eee;">
+        <h5 class="modal-title" id="cancelConfirmTitle" style="font-weight:700;">Xác nhận thao tác</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+      </div>
+      <div class="modal-body" style="font-size:14px;line-height:1.6;">
+        <input type="hidden" name="rental_id" id="confirm_cancel_rental_id" value="">
+        <input type="hidden" name="cancel_request_action" id="confirm_cancel_action" value="">
+        <p id="cancelConfirmMessage" class="mb-0"></p>
+      </div>
+      <div class="modal-footer" style="border-top:1px solid #eee;">
+        <button type="button" class="btn btn-light" data-bs-dismiss="modal" style="border-radius:10px;">Quay lại</button>
+        <button type="submit" id="cancelConfirmSubmitBtn" class="btn btn-primary" style="border-radius:10px;">Xác nhận</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+function openCancelConfirmModal(rentalId, action, refundFormatted) {
+    // 1. Đóng popup Chi tiết phiếu thuê đang mở để tránh 2 lớp màn đen đè nhau
+    document.querySelectorAll('.modal.show').forEach(function(openModal) {
+        if (openModal.id !== 'cancelConfirmModal' && window.bootstrap && bootstrap.Modal) {
+            const inst = bootstrap.Modal.getInstance(openModal);
+            if (inst) inst.hide();
+        }
+    });
+    // Dọn sạch các lớp màn đen (backdrop) cũ còn sót lại
+    document.querySelectorAll('.modal-backdrop').forEach(function(el) { el.remove(); });
+    document.body.classList.remove('modal-open');
+    document.body.style.overflow = '';
+    document.body.style.paddingRight = '';
+
+    // 2. Tạo hoặc lấy form xác nhận
+    let modalEl = document.getElementById('cancelConfirmModal');
+    if (!modalEl) {
+        const wrapper = document.createElement('div');
+        wrapper.innerHTML = `
+        <div class="modal fade" id="cancelConfirmModal" tabindex="-1" aria-hidden="true">
+          <div class="modal-dialog modal-dialog-centered">
+            <form method="POST" action="rentals.php" class="modal-content" style="border-radius:16px;border:none;box-shadow:0 12px 32px rgba(0,0,0,0.22);">
+              <div class="modal-header" style="border-bottom:1px solid #eee;">
+                <h5 class="modal-title" id="cancelConfirmTitle" style="font-weight:700;">Xác nhận thao tác</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+              </div>
+              <div class="modal-body" style="font-size:14px;line-height:1.6;">
+                <input type="hidden" name="rental_id" id="confirm_cancel_rental_id" value="">
+                <input type="hidden" name="cancel_request_action" id="confirm_cancel_action" value="">
+                <p id="cancelConfirmMessage" class="mb-0"></p>
+              </div>
+              <div class="modal-footer" style="border-top:1px solid #eee;">
+                <button type="button" class="btn btn-light" id="cancelConfirmBackBtn" data-bs-dismiss="modal" style="border-radius:10px;">Quay lại</button>
+                <button type="submit" id="cancelConfirmSubmitBtn" class="btn btn-primary" style="border-radius:10px;">Xác nhận</button>
+              </div>
+            </form>
+          </div>
+        </div>`;
+        document.body.appendChild(wrapper.firstElementChild);
+        modalEl = document.getElementById('cancelConfirmModal');
+    }
+
+    document.getElementById('confirm_cancel_rental_id').value = rentalId;
+    document.getElementById('confirm_cancel_action').value = action;
+
+    const titleEl = document.getElementById('cancelConfirmTitle');
+    const msgEl = document.getElementById('cancelConfirmMessage');
+    const btnEl = document.getElementById('cancelConfirmSubmitBtn');
+    const backBtn = document.getElementById('cancelConfirmBackBtn');
+    const code = 'PT' + String(rentalId).padStart(5, '0');
+
+    // Khi bấm "Quay lại", mở lại popup Chi tiết phiếu thuê
+    backBtn.onclick = function() {
+        if (typeof viewRental === 'function') {
+            setTimeout(function() { viewRental(rentalId); }, 150);
+        }
+    };
+
+    if (action === 'approve') {
+        titleEl.innerText = 'Xác nhận duyệt hủy phiếu thuê';
+        msgEl.innerHTML = 'Bạn xác nhận đã hoàn cọc <strong class="text-danger">' + refundFormatted + 'đ</strong> cho khách và đồng ý hủy phiếu thuê <strong>' + code + '</strong>?<br><small class="text-muted">Sau khi xác nhận, phiếu sẽ chuyển sang trạng thái Đã hủy và giải phóng lịch trang phục.</small>';
+        btnEl.className = 'btn btn-success';
+        btnEl.innerText = 'Xác nhận duyệt hủy';
+    } else {
+        titleEl.innerText = 'Từ chối yêu cầu hủy thuê';
+        msgEl.innerHTML = 'Bạn có chắc chắn muốn <strong>từ chối</strong> yêu cầu hủy của phiếu thuê <strong>' + code + '</strong> không?<br><small class="text-muted">Phiếu thuê sẽ được giữ nguyên hiệu lực như ban đầu.</small>';
+        btnEl.className = 'btn btn-danger';
+        btnEl.innerText = 'Xác nhận từ chối';
+    }
+
+    // 3. Hiển thị hộp thoại xác nhận sau khi popup cũ đã đóng hẳn
+    setTimeout(function() {
+        if (window.bootstrap && bootstrap.Modal) {
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        }
+    }, 180);
+}
+</script>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const viewId = new URLSearchParams(window.location.search).get('view');
+    if (viewId && typeof viewRental === 'function') {
+        viewRental(viewId);
+    }
+});
+</script>
 <?php include 'footer.php'; ?>

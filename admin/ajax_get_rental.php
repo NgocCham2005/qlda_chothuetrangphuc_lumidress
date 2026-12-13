@@ -222,16 +222,61 @@ if(!isset($_GET['html'])){
 <?php if($rental['note']):?><div class="info-card"><h4>Ghi chú</h4><p><?= nl2br(htmlspecialchars($rental['note'])) ?></p></div><?php endif;?>
 
 <?php if ($isPendingCancel): ?>
-    <!-- THAY NÚT IN PHIẾU BẰNG NÚT XÁC NHẬN DUYỆT HỦY -->
-    <!-- THAY NÚT IN PHIẾU BẰNG NÚT XÁC NHẬN DUYỆT HỦY -->
-    <form method="POST" action="rentals.php" style="display:flex;flex-direction:column;gap:8px;">
-        <input type="hidden" name="rental_id" value="<?= (int)$rental['id'] ?>">
-        <button type="submit" name="cancel_request_action" value="approve" class="detail-print" style="border:none;cursor:pointer;width:100%;">
+    <div id="cancelActionButtons" style="display:flex;flex-direction:column;gap:8px;">
+        <button type="button"
+                class="detail-print"
+                style="border:none;cursor:pointer;width:100%;"
+                onclick="document.getElementById('cancelActionButtons').style.display='none'; document.getElementById('inlineApproveBox').style.display='block';">
             <i class="fas fa-check-circle"></i>Xác nhận duyệt hủy
         </button>
-        <button type="submit" name="cancel_request_action" value="reject" class="btn btn-light" style="width:100%;border-radius:12px;padding:10px;">
+        <button type="button"
+                class="btn btn-light"
+                style="width:100%;border-radius:12px;padding:10px;cursor:pointer;"
+                onclick="document.getElementById('cancelActionButtons').style.display='none'; document.getElementById('inlineRejectBox').style.display='block';">
             <i class="fas fa-times"></i> Từ chối yêu cầu hủy
         </button>
+    </div>
+
+    <!-- Khung xác nhận DUYỆT HỦY hiện trực tiếp -->
+    <form id="inlineApproveBox" method="POST" action="rentals.php" style="display:none;padding:14px;border:1px solid #d6c7ff;border-radius:12px;background:#faf8ff;">
+        <input type="hidden" name="rental_id" value="<?= (int)$rental['id'] ?>">
+        <input type="hidden" name="cancel_request_action" value="approve">
+        <div style="font-weight:700;color:#4b2fb6;margin-bottom:6px;font-size:14px;">
+            Xác nhận duyệt hủy phiếu PT<?= str_pad((string)$rental['id'], 5, '0', STR_PAD_LEFT) ?>?
+        </div>
+        <p style="font-size:13px;color:#444;margin-bottom:12px;line-height:1.5;">
+            Xác nhận đã hoàn cọc <strong class="text-danger"><?= format_price($refundMoney) ?>đ</strong> cho khách và chuyển phiếu sang trạng thái <strong>Đã hủy</strong>.
+        </p>
+        <div style="display:flex;gap:8px;">
+            <button type="button" class="btn btn-light" style="flex:1;border-radius:10px;"
+                    onclick="document.getElementById('inlineApproveBox').style.display='none'; document.getElementById('cancelActionButtons').style.display='flex';">
+                Quay lại
+            </button>
+            <button type="submit" class="btn btn-success" style="flex:1;border-radius:10px;font-weight:600;">
+                Đồng ý duyệt
+            </button>
+        </div>
+    </form>
+
+    <!-- Khung xác nhận TỪ CHỐI HỦY hiện trực tiếp -->
+    <form id="inlineRejectBox" method="POST" action="rentals.php" style="display:none;padding:14px;border:1px solid #f5c2c7;border-radius:12px;background:#fff5f5;">
+        <input type="hidden" name="rental_id" value="<?= (int)$rental['id'] ?>">
+        <input type="hidden" name="cancel_request_action" value="reject">
+        <div style="font-weight:700;color:#b02a37;margin-bottom:6px;font-size:14px;">
+            Từ chối yêu cầu hủy phiếu PT<?= str_pad((string)$rental['id'], 5, '0', STR_PAD_LEFT) ?>?
+        </div>
+        <p style="font-size:13px;color:#444;margin-bottom:12px;line-height:1.5;">
+            Phiếu thuê sẽ được giữ nguyên hiệu lực như ban đầu.
+        </p>
+        <div style="display:flex;gap:8px;">
+            <button type="button" class="btn btn-light" style="flex:1;border-radius:10px;"
+                    onclick="document.getElementById('inlineRejectBox').style.display='none'; document.getElementById('cancelActionButtons').style.display='flex';">
+                Quay lại
+            </button>
+            <button type="submit" class="btn btn-danger" style="flex:1;border-radius:10px;font-weight:600;">
+                Đồng ý từ chối
+            </button>
+        </div>
     </form>
 <?php elseif (!$isCancelFlow): ?>
     <a class="detail-print" target="_blank" href="print_rental.php?id=<?= $rental['id'] ?>"><i class="fas fa-print"></i>In phiếu thuê</a>

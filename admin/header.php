@@ -32,6 +32,7 @@ $pageTitles = [
     'costumes.php' => 'Quản lý trang phục',
     'categories.php' => 'Danh mục',
     'customers.php' => 'Khách hàng',
+    'customer_detail.php' => 'Chi tiết khách hàng',
     'rentals.php' => 'Phiếu thuê',
     'payments.php' => 'Thanh toán',
     'schedule.php' => 'Lịch thuê',
