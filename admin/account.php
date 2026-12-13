@@ -4,22 +4,6 @@ require_once 'admin_check.php';
 
 $adminId = (int)$_SESSION['admin']['id'];
 
-// Chỉ Thu ngân và Nhân viên kiểm đồ được sử dụng trang này
-$stmt = $conn->prepare("
-    SELECT role_id
-    FROM admin_roles
-    WHERE admin_id = ?
-    LIMIT 1
-");
-$stmt->bind_param('i', $adminId);
-$stmt->execute();
-$currentRole = $stmt->get_result()->fetch_assoc();
-
-if (!in_array((int)($currentRole['role_id'] ?? 0), [2, 3], true)) {
-    http_response_code(403);
-    exit('Bạn không có quyền truy cập.');
-}
-
 // CSRF
 if (empty($_SESSION['account_csrf'])) {
     $_SESSION['account_csrf'] = bin2hex(random_bytes(32));
