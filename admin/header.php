@@ -18,8 +18,8 @@ $role = $stmt->get_result()->fetch_assoc();
 $_SESSION['admin']['role_id'] = (int)($role['id'] ?? 0);
 $_SESSION['admin']['role_name'] = $role['name'] ?? 'Chưa được phân quyền';
 
-// Cho phép cả Quản trị viên, Thu ngân và Nhân viên kiểm đồ
-if (!in_array($_SESSION['admin']['role_id'], [1, 2, 3], true)) {
+// Cho phép các tài khoản đã được gán vai trò hợp lệ truy cập khu vực vận hành
+if ($_SESSION['admin']['role_id'] <= 0) {
     http_response_code(403);
     exit('Tài khoản chưa được phân quyền truy cập khu vực vận hành.');
 }

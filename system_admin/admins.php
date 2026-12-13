@@ -60,7 +60,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new Exception('Mật khẩu phải có ít nhất 8 ký tự.');
             }
 
-            if (!in_array($roleId, [1, 2, 3], true)) {
+            $roleChk = $conn->prepare("SELECT id FROM roles WHERE id = ? LIMIT 1");
+            $roleChk->bind_param('i', $roleId);
+            $roleChk->execute();
+            if ($roleChk->get_result()->num_rows === 0) {
                 throw new Exception('Vai trò không hợp lệ.');
             }
 
@@ -97,6 +100,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->execute();
 
                 $conn->commit();
+                log_activity($conn, $adminId, 'CREATE_ADMIN', "Tạo tài khoản nhân viên: {$fullname} ({$username}), vai trò ID #{$roleId}.");
                 $success = 'Tạo tài khoản thành công.';
             } catch (Throwable $e) {
                 $conn->rollback();
@@ -173,6 +177,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->bind_param('ii', $newStatus, $targetId);
             $stmt->execute();
 
+            log_activity(
+                $conn,
+                $adminId,
+                $newStatus === 1 ? 'UNLOCK_ADMIN' : 'LOCK_ADMIN',
+                ($newStatus === 1 ? 'Mở khóa' : 'Khóa') . " tài khoản nhân viên ID #{$targetId}."
+            );
+
             $success = $newStatus === 1
                 ? 'Mở khóa tài khoản thành công.'
                 : 'Khóa tài khoản thành công.';
@@ -238,15 +249,15 @@ $accounts = $conn->query("
             <span>Quản lý tài khoản</span>
         </a>
 
-        <div class="system-nav-item disabled">
+        <a href="roles.php" class="system-nav-item">
             <i class="fas fa-user-shield"></i>
             <span>Quản lý phân quyền</span>
-        </div>
+        </a>
 
-        <div class="system-nav-item disabled">
+        <a href="activity_logs.php" class="system-nav-item">
             <i class="fas fa-clipboard-list"></i>
             <span>Quản lý nhật ký hệ thống</span>
-        </div>
+        </a>
 
     </nav>
 

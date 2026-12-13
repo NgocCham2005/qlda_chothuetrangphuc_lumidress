@@ -10,6 +10,7 @@ if(isset($_POST['save'])){
     if($id>0){$stmt=$conn->prepare("UPDATE categories SET name=?,description=? WHERE id=?");$stmt->bind_param('ssi',$name,$description,$id);}
     else{$stmt=$conn->prepare("INSERT INTO categories(name,description) VALUES(?,?)");$stmt->bind_param('ss',$name,$description);}
     $stmt->execute();
+    log_activity($conn, (int)($_SESSION['admin']['id'] ?? 0), $id > 0 ? 'UPDATE_CATEGORY' : 'CREATE_CATEGORY', ($id > 0 ? 'Cập nhật' : 'Thêm') . " danh mục: {$name}.");
     header('Location: categories.php');exit;
 }
 if(isset($_GET['delete'])){
@@ -17,6 +18,7 @@ if(isset($_GET['delete'])){
     $stmt=$conn->prepare("SELECT COUNT(*) total FROM costumes WHERE category_id=?");$stmt->bind_param('i',$id);$stmt->execute();
     if((int)$stmt->get_result()->fetch_assoc()['total']>0)throw new Exception('Danh mục đang có trang phục, không thể xóa');
     $stmt=$conn->prepare("DELETE FROM categories WHERE id=?");$stmt->bind_param('i',$id);$stmt->execute();
+    log_activity($conn, (int)($_SESSION['admin']['id'] ?? 0), 'DELETE_CATEGORY', "Xóa danh mục ID #{$id}.");
     header('Location: categories.php');exit;
 }
 }catch(Throwable $e){$error=$e->getMessage();}

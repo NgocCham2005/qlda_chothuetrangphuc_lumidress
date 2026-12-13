@@ -90,6 +90,8 @@ try {
         $stmt->bind_param('ssi', $status, $conditionNote, $id);
         $stmt->execute();
 
+        log_activity($conn, (int)($_SESSION['admin']['id'] ?? 0), 'INSPECT_COSTUME', "Kiểm tra/cập nhật tình trạng trang phục ID #{$id} -> {$status}.");
+
         header('Location: costumes.php');
         exit;
     }
@@ -238,6 +240,8 @@ try {
 
         $stmt->execute();
 
+        log_activity($conn, (int)($_SESSION['admin']['id'] ?? 0), $id > 0 ? 'UPDATE_COSTUME' : 'CREATE_COSTUME', ($id > 0 ? 'Cập nhật' : 'Thêm mới') . " trang phục {$code} - {$name}.");
+
         header('Location: costumes.php');
         exit;
     }
@@ -289,6 +293,8 @@ try {
         ) {
             @unlink('../uploads/' . $row['image']);
         }
+
+        log_activity($conn, (int)($_SESSION['admin']['id'] ?? 0), 'DELETE_COSTUME', "Xóa trang phục ID #{$id}.");
 
         header('Location: costumes.php');
         exit;

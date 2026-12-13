@@ -79,6 +79,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['admin']['fullname'] = $fullname;
             $_SESSION['admin']['username'] = $username;
 
+            log_activity($conn, $adminId, 'UPDATE_PROFILE', "Cập nhật thông tin cá nhân ({$fullname} - {$username}).");
+
             $success = 'Cập nhật thông tin cá nhân thành công.';
         }
 
@@ -132,6 +134,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ");
             $stmt->bind_param('si', $hashedPassword, $adminId);
             $stmt->execute();
+
+            log_activity($conn, $adminId, 'CHANGE_PASSWORD', 'Thay đổi mật khẩu đăng nhập.');
 
             $success = 'Đổi mật khẩu thành công.';
         } else {

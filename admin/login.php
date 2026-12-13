@@ -40,6 +40,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'username' => $admin['username']
         ];
 
+        log_activity($conn, (int)$admin['id'], 'LOGIN', 'Đăng nhập khu vực vận hành (' . $admin['username'] . ').');
+
         header('Location: index.php');
         exit;
     }

@@ -18,6 +18,7 @@ if(isset($_POST['save'])){
     if($id>0){$stmt=$conn->prepare("UPDATE customers SET fullname=?,phone=?,email=?,identity_number=?,address=?,note=? WHERE id=?");$stmt->bind_param('ssssssi',$fullname,$phone,$email,$identity,$address,$note,$id);}
     else{$stmt=$conn->prepare("INSERT INTO customers(fullname,phone,email,identity_number,address,note) VALUES(?,?,?,?,?,?)");$stmt->bind_param('ssssss',$fullname,$phone,$email,$identity,$address,$note);}
     $stmt->execute();
+    log_activity($conn, (int)($_SESSION['admin']['id'] ?? 0), $id > 0 ? 'UPDATE_CUSTOMER' : 'CREATE_CUSTOMER', ($id > 0 ? 'Cập nhật' : 'Thêm mới') . " khách hàng: {$fullname} ({$phone}).");
     header('Location: customers.php');exit;
 }
 if(isset($_GET['delete'])){
@@ -25,6 +26,7 @@ if(isset($_GET['delete'])){
     $stmt=$conn->prepare("SELECT COUNT(*) total FROM rentals WHERE customer_id=?");$stmt->bind_param('i',$id);$stmt->execute();
     if((int)$stmt->get_result()->fetch_assoc()['total']>0)throw new Exception('Khách hàng đã phát sinh phiếu thuê, không thể xóa');
     $stmt=$conn->prepare("DELETE FROM customers WHERE id=?");$stmt->bind_param('i',$id);$stmt->execute();
+    log_activity($conn, (int)($_SESSION['admin']['id'] ?? 0), 'DELETE_CUSTOMER', "Xóa khách hàng ID #{$id}.");
     header('Location: customers.php');exit;
 }
 }catch(Throwable $e){$error=$e->getMessage();}

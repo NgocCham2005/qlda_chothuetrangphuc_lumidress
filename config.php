@@ -212,4 +212,47 @@ function calculate_cancel_refund(array $rental, float $depositPaid): array {
         'policy_text' => $policyText,
     ];
 }
+
+function get_client_ip(): string {
+    $candidates = [
+        $_SERVER['HTTP_X_FORWARDED_FOR'] ?? '',
+        $_SERVER['HTTP_CLIENT_IP'] ?? '',
+        $_SERVER['REMOTE_ADDR'] ?? '',
+    ];
+    foreach ($candidates as $raw) {
+        if ($raw !== '') {
+            $first = trim(explode(',', $raw)[0]);
+            if ($first !== '') {
+                return mb_substr($first, 0, 50);
+            }
+        }
+    }
+    return '127.0.0.1';
+}
+
+function log_activity(mysqli $conn, int $adminId, string $action, string $description = ''): void {
+    if ($adminId <= 0) {
+        return;
+    }
+    $action = mb_substr(trim($action), 0, 50);
+    if ($action === '') {
+        return;
+    }
+    $description = mb_substr(trim($description), 0, 255);
+    $ip = get_client_ip();
+
+    try {
+        $stmt = $conn->prepare("
+            INSERT INTO activity_logs (admin_id, action, description, ip_address, created_at)
+            VALUES (?, ?, ?, ?, NOW())
+        ");
+        if ($stmt) {
+            $stmt->bind_param('isss', $adminId, $action, $description, $ip);
+            @$stmt->execute();
+            $stmt->close();
+        }
+    } catch (Throwable $e) {
+        // Không làm gián đoạn luồng nghiệp vụ chính nếu ghi nhật ký thất bại
+    }
+}
 ?>

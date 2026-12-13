@@ -171,6 +171,14 @@ if (isset($_POST['cancel_request_action'])) {
 
         $conn->commit();
 
+        $rCode = 'PT' . str_pad((string)$id, 5, '0', STR_PAD_LEFT);
+        log_activity(
+            $conn,
+            (int)($_SESSION['admin']['id'] ?? 0),
+            $action === 'approve' ? 'APPROVE_CANCEL_RENTAL' : 'REJECT_CANCEL_RENTAL',
+            ($action === 'approve' ? 'Duyệt yêu cầu hủy' : 'Từ chối yêu cầu hủy') . " phiếu thuê {$rCode}."
+        );
+
         header('Location: rentals.php?cancel_requests=1');
         exit;
 
@@ -308,7 +316,15 @@ if ($id > 0) {
     }
     sync_rental_payment($conn,$rentalId);
     if(function_exists('sync_rental_deposit_paid')) sync_rental_deposit_paid($conn,$rentalId);
-    $conn->commit();header('Location: rentals.php');exit;
+    $conn->commit();
+    $rCode = 'PT' . str_pad((string)$rentalId, 5, '0', STR_PAD_LEFT);
+    log_activity(
+        $conn,
+        (int)($_SESSION['admin']['id'] ?? 0),
+        $id > 0 ? 'UPDATE_RENTAL' : 'CREATE_RENTAL',
+        ($id > 0 ? 'Cập nhật' : 'Tạo mới') . " phiếu thuê {$rCode} (tổng thuê " . number_format($rentalTotal) . "đ)."
+    );
+    header('Location: rentals.php');exit;
 }
 if(isset($_POST['status_action'])){
     $id=(int)($_POST['rental_id']??0);$action=$_POST['status_action'];
@@ -426,6 +442,17 @@ if (!$p) {
         $stmt->bind_param('si',$newStatus,$id);$stmt->execute();
     }
     $conn->commit();
+    if ($action !== 'pickup') {
+        $rCode = 'PT' . str_pad((string)$id, 5, '0', STR_PAD_LEFT);
+        $actMap = [
+            'return' => ['RETURN_RENTAL', "Xác nhận khách đã trả trang phục phiếu {$rCode}."],
+            'deposit' => ['DEPOSIT_RENTAL', "Xác nhận đã thu cọc phiếu {$rCode}."],
+            'cancel' => ['CANCEL_RENTAL', "Hủy phiếu thuê {$rCode}."],
+        ];
+        if (isset($actMap[$action])) {
+            log_activity($conn, (int)($_SESSION['admin']['id'] ?? 0), $actMap[$action][0], $actMap[$action][1]);
+        }
+    }
     header('Location: rentals.php');exit;
 }
 if(isset($_POST['settle_rental'])){
@@ -601,7 +628,9 @@ if (!$p) {
     // Lưu ý: không cộng costumes.quantity vì hệ thống hiện không trừ tồn khi thuê (tránh sai lệch). Lịch được giải phóng khi rentals.status='completed'.
     if(function_exists('sync_rental_payment')) sync_rental_payment($conn,$id);
     if(function_exists('sync_rental_deposit_paid')) sync_rental_deposit_paid($conn,$id);
-    $conn->commit();header('Location: rentals.php');exit;
+    $conn->commit();
+    log_activity($conn, (int)($_SESSION['admin']['id'] ?? 0), 'SETTLE_RENTAL', "Quyết toán hoàn tất phiếu thuê {$rentalCode} (phạt trễ " . number_format($lateFee) . "đ, hư hỏng " . number_format($damageFee) . "đ).");
+    header('Location: rentals.php');exit;
 }
 if (isset($_GET['delete'])) {
     $id = (int)$_GET['delete'];
@@ -650,6 +679,9 @@ if (isset($_GET['delete'])) {
         $stmt->execute();
 
         $conn->commit();
+
+        $rCode = 'PT' . str_pad((string)$id, 5, '0', STR_PAD_LEFT);
+        log_activity($conn, (int)($_SESSION['admin']['id'] ?? 0), 'DELETE_RENTAL', "Xóa vĩnh viễn phiếu thuê {$rCode}.");
 
         header('Location: rentals.php');
         exit;

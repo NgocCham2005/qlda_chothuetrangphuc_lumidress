@@ -68,12 +68,16 @@ $stmt->bind_param(
     $stmt->execute();
     sync_rental_payment($conn,$rentalId);
     if(function_exists('sync_rental_deposit_paid')) sync_rental_deposit_paid($conn,$rentalId);
+    $rCode = 'PT' . str_pad((string)$rentalId, 5, '0', STR_PAD_LEFT);
+    log_activity($conn, (int)($_SESSION['admin']['id'] ?? 0), 'PAYMENT', "Ghi nhận giao dịch ({$type}/{$method}) phiếu {$rCode} số tiền " . number_format($amount) . "đ.");
     header('Location: payments.php');exit;
 }
 if(isset($_GET['delete'])){
     $id=(int)$_GET['delete'];$stmt=$conn->prepare("SELECT rental_id FROM payments WHERE id=?");$stmt->bind_param('i',$id);$stmt->execute();$row=$stmt->get_result()->fetch_assoc();
     if(!$row)throw new Exception('Không tìm thấy giao dịch');
-    $stmt=$conn->prepare("DELETE FROM payments WHERE id=?");$stmt->bind_param('i',$id);$stmt->execute();sync_rental_payment($conn,(int)$row['rental_id']);header('Location: payments.php');exit;
+    $stmt=$conn->prepare("DELETE FROM payments WHERE id=?");$stmt->bind_param('i',$id);$stmt->execute();sync_rental_payment($conn,(int)$row['rental_id']);
+    log_activity($conn, (int)($_SESSION['admin']['id'] ?? 0), 'DELETE_PAYMENT', "Xóa giao dịch thanh toán ID #{$id} (phiếu PT" . str_pad((string)$row['rental_id'], 5, '0', STR_PAD_LEFT) . ").");
+    header('Location: payments.php');exit;
 }
 }catch(Throwable $e){$error=$e->getMessage();}
 $page=max(1,(int)($_GET['page']??1));$limit=12;$offset=($page-1)*$limit;$keyword=trim($_GET['q']??'');

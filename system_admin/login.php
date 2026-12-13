@@ -85,6 +85,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'role_id' => 1
             ];
 
+            log_activity($conn, (int)$admin['id'], 'SYSTEM_LOGIN', 'Đăng nhập khu vực quản trị hệ thống (' . $admin['username'] . ').');
+
             unset($_SESSION['system_admin_login_csrf']);
 
             header('Location: admins.php');
