@@ -621,9 +621,6 @@ foreach ($accounts as $acc) {
                             <button type="button" class="btn btn-sm btn-light border" onclick="toggleAllPerms(false)">
                                 <i class="fas fa-xmark me-1"></i> Bỏ chọn tất cả
                             </button>
-                            <button type="submit" class="btn btn-sm btn-create-account">
-                                <i class="fas fa-floppy-disk me-1"></i> Lưu phân quyền
-                            </button>
                         </div>
                     </div>
 
